@@ -1,19 +1,10 @@
-// ============================================================
-// single-point-of-entry — логика портала.
-// Базовые карточки берутся из js/config.js (SPOE_CONFIG),
-// личные закладки — из localStorage браузера (ключ
-// spoe:personal-bookmarks).
-// ============================================================
 (function () {
   "use strict";
 
   var I18N = window.SPOE_I18N;
-  var t = I18N.t;       // перевод по ключу словаря (js/i18n.js)
-  var pick = I18N.pick; // значение конфига: строка или {ru, en}
+  var t = I18N.t;
+  var pick = I18N.pick;
 
-  // Битый конфиг (например, синтаксическая ошибка в js/config.js после
-  // правки) не должен давать молча пустую страницу: сообщаем в консоль,
-  // а в сетке «Закладки компании» появится подсказка.
   var CONFIG = window.SPOE_CONFIG;
   var configOk = !!CONFIG && typeof CONFIG === "object" && !Array.isArray(CONFIG);
   if (!configOk) {
@@ -28,12 +19,9 @@
     cards: "spoe:personal-bookmarks",
   };
 
-  // Чтение хранилища упало (приватный режим, диск, битый JSON): сообщаем
-  // один раз громко и запрещаем записи — иначе пустой список тихо вытеснит
-  // реальные данные пользователя при первом же «Добавить».
   var storageBroken = false;
 
-  // ---------- Утилиты ----------
+  // Утилиты
 
   function $(id) {
     return document.getElementById(id);
@@ -46,9 +34,6 @@
     return node;
   }
 
-  // "wiki.example.com" -> "https://wiki.example.com/".
-  // Разрешаем только http/https: прочие схемы (javascript:, data:)
-  // отсекаются — битый или вредоносный импорт не станет вектором XSS.
   function normalizeUrl(raw) {
     var value = (raw || "").trim();
     if (!value) return "";
@@ -62,8 +47,6 @@
     }
   }
 
-  // Первые max графем (Intl.Segmenter не режет ZWJ-эмодзи типа 👨‍👩‍👧 и флаги;
-  // maxlength считает UTF-16-единицы и ломает их).
   function firstGraphemes(value, max) {
     if (!value) return "";
     try {
@@ -84,7 +67,7 @@
     return "bm-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   }
 
-  // ---------- Хранилище личных закладок ----------
+  // Хранилище личных закладок
 
   function readPersonal() {
     try {
@@ -101,7 +84,7 @@
   }
 
   function writePersonal(list) {
-    if (storageBroken) return; // причина уже объявлена тостом при чтении
+    if (storageBroken) return;
     try {
       localStorage.setItem(STORE.cards, JSON.stringify(list));
     } catch (e) {
@@ -109,7 +92,7 @@
     }
   }
 
-  // ---------- Тема ----------
+  // Тема
 
   function applyTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
@@ -131,9 +114,8 @@
     });
   }
 
-  // ---------- Язык ----------
+  // Язык
 
-  // Кнопка показывает язык, на который переключит.
   function renderLangToggle() {
     var btn = $("lang-toggle");
     if (!btn) return;
@@ -157,8 +139,7 @@
     I18N.onChange(render);
   }
 
-  // ---------- Шапка и подвал ----------
-  // Повторяемо: вызывается при каждом render().
+  // Шапка и подвал
 
   function renderChrome() {
     var name = pick(CONFIG.name) || "Single Point of Entry";
@@ -204,9 +185,6 @@
     setFavicon();
   }
 
-  // Favicon из конфига: logoUrl либо кружок акцентного цвета с первой
-  // буквой названия (data-URI SVG). Статическая иконка в разметке
-  // остаётся fallback на случай, если скрипты не выполнились.
   function setFavicon() {
     var link = document.querySelector('link[rel="icon"]');
     if (!link) {
@@ -229,15 +207,11 @@
     link.href = "data:image/svg+xml," + encodeURIComponent(svg);
   }
 
-  // ---------- Горячие клавиши ----------
-  // «1»..«9», «0» открывают первые десять карточек: сначала базовые,
-  // затем личные закладки. Маппинг пересобирается при каждом render()
-  // и показывается бейджами на самих карточках, поэтому клавиши всегда
-  // соответствуют тому, что видно на экране.
+  // Горячие клавиши
 
-  var hotkeyMap = {};  // «1»..«0» -> ссылка
-  var hotkeySlot = 0;  // сколько карточек уже получили клавишу
-  var filterQuery = ""; // непустой запрос поиска: drag и перемещение заблокированы
+  var hotkeyMap = {};
+  var hotkeySlot = 0;
+  var filterQuery = "";
 
   function nextHotkey(url) {
     if (!url || hotkeySlot >= 10) return null;
@@ -247,9 +221,6 @@
     return digit;
   }
 
-  // Клавиши не срабатывают в полях ввода и открытом диалоге (иначе набор
-  // цифр в форме «Новая закладка» открывал бы ссылки), а также вместе с
-  // модификаторами — такие сочетания заняты браузером и системой.
   function initHotkeys() {
     document.addEventListener("keydown", function (event) {
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -266,15 +237,14 @@
     });
   }
 
-  // ---------- Отрисовка карточек ----------
+  // Отрисовка карточек
 
   function cardNode(card, personal, digit) {
     var art = el("article", "card");
     var title = pick(card.title);
-    // id записи — для клавиатурного перемещения и drag-reorder
+
     if (personal && card.id) art.setAttribute("data-id", card.id);
 
-    // Строка для поиска: всё видимое содержимое карточки.
     art.dataset.search = [
       title,
       pick(card.description),
@@ -283,7 +253,7 @@
     ].join(" ").toLowerCase();
 
     var head = el("div", "card-head");
-    // закладка без иконки — плитка с первой буквой, как логотип в шапке
+
     if (personal && !card.icon) {
       head.appendChild(el("span", "card-letter", title.trim().charAt(0).toUpperCase()));
     }
@@ -318,22 +288,16 @@
     var foot = el("div", "card-foot");
     var access = pick(card.access);
     if (access) {
-      // Семантика уровня доступа красит бейдж: open — зелёный,
-      // login — янтарный, request и всё неизвестное — нейтральный.
       var LEVELS = ["open", "login", "request"];
       var level = LEVELS.indexOf(card.accessLevel) >= 0 ? " badge--" + card.accessLevel : "";
       foot.appendChild(el("span", "badge" + level, access));
     }
-    // Вся карточка — одна ссылка (stretched): видимого текста у линка нет,
-    // чтобы не дублировать афордансность. Семантика — в aria-label.
+
     var link = el("a", "card-link");
     link.href = normalizeUrl(pick(card.url));
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     if (personal) {
-      // iOS Safari: нативный dragstart ссылки может кончиться pointercancel
-      // (жест умрёт, тап не откроется). Атрибут гасит drag до того, как
-      // дойдёт до системной обработки. (Фолбэк из ревью 2026-11-27.)
       link.setAttribute("draggable", "false");
     }
     link.setAttribute("aria-label", t("card.openAria", { title: title }));
@@ -354,8 +318,6 @@
     }
 
     (CONFIG.cards || []).forEach(function (card, index) {
-      // Карточка без названия или ссылки рендерилась бы пустой болванкой
-      // с href="" — пропускаем её и подсказываем автору конфига.
       if (!card || !pick(card.title) || !normalizeUrl(pick(card.url))) {
         if (window.console && console.warn) {
           console.warn("[config] карточка #" + index + " пропущена: нет названия или ссылки.");
@@ -370,12 +332,7 @@
     var grid = $("personal-cards");
     var list = readPersonal();
     grid.innerHTML = "";
-    // Хоткеи личных карточек — позиционные (сразу после компаний) и
-    // пересчитываются при каждом рендере. Раньше каждый re-render потреблял
-    // новые слоты nextHotkey: после первой же правки/удаления/перемещения
-    // бейджи исчезали, а в hotkeyMap оставались устаревшие адреса.
-    // Считаем только .card-детей: при битом конфиге в сетке лежит error-<p>,
-    // и без фильтра он сдвигал бы личные бейджи на единицу.
+
     var companyCount = $("cards").querySelectorAll(".card").length;
     for (var slot = companyCount + list.length; slot < 10; slot++) {
       delete hotkeyMap[slot === 9 ? "0" : String(slot + 1)];
@@ -388,15 +345,12 @@
     });
     var emptyEl = $("personal-empty");
     if (storageBroken) {
-      // чтение упало: вместо «здесь появятся закладки» — честная ошибка
       emptyEl.textContent = t("error.storage");
       emptyEl.hidden = false;
     } else {
       emptyEl.hidden = list.length > 0;
     }
-    // подсказки зависят от состава личных закладок — обновляем здесь,
-    // а не только в полном render(): иначе они протухают между
-    // удалением/добавлением/правкой. Фильтр — тоже: карточки пересозданы.
+
     renderHotkeyHint();
     renderReorderHint();
     applyFilter();
@@ -412,9 +366,7 @@
     var removed = list.splice(index, 1)[0];
     writePersonal(list);
     renderPersonal();
-    // Фокус: клавиатурный пользователь должен попасть в «Отменить» сразу
-    // (окно ~9 с), а после скрытия тоста — вернуться на закладку, вставшую
-    // на место удалённой (после undo — на возвращённую).
+
     focusReturnId = (list[Math.min(index, list.length - 1)] || removed).id;
     showToast(t("toast.deleted", { title: pick(removed.title) }), function () {
       var restored = readPersonal();
@@ -429,13 +381,11 @@
     if (undoBtn) undoBtn.focus();
   }
 
-  // ---------- Тост ----------
-  // Единая неблокирующая обратная связь: удаление с «Отменить»
-  // (дольше держится), результат импорта/экспорта, ошибки хранения.
+  // Тост
 
   var toastTimer = null;
   var pendingUndo = null;
-  var focusReturnId = null; // id закладки, куда вернуть фокус после тоста
+  var focusReturnId = null;
 
   function showToast(message, undoFn, isError) {
     var toast = $("toast");
@@ -455,7 +405,7 @@
     pendingUndo = null;
     var toast = $("toast");
     if (toast) toast.hidden = true;
-    // тост скрылся — фокус не должен теряться в <body>
+
     if (focusReturnId) {
       var id = focusReturnId;
       focusReturnId = null;
@@ -472,11 +422,7 @@
     }
   }
 
-  // ---------- Полная перерисовка ----------
-  // Единственный путь записи в DOM: при старте и при смене языка.
-  // Сначала статическая разметка (data-i18n), затем всё, что строится
-  // из конфига и localStorage. Кнопки шапки не пересоздаются, чтобы
-  // не терять обработчики и фокус.
+  // Полная перерисовка
 
   function render() {
     hotkeyMap = {};
@@ -487,13 +433,8 @@
     syncDialogTitle();
     renderBase();
     renderPersonal();
-    // фильтр и подсказки обновляются внутри renderPersonal() —
-    // они зависят от состава личных закладок
   }
 
-  // Подсказка в подвале — когда есть карточки с клавишами. Считаем по
-  // hotkeyMap, а не по счётчику компаний: у форка без карточек компании
-  // личные закладки всё равно получают клавиши.
   function renderHotkeyHint() {
     var hint = $("footer-hotkeys");
     if (!hint) return;
@@ -503,9 +444,6 @@
     hint.hidden = !has;
   }
 
-  // Подсказка о перетаскивании — только при наличии личных закладок.
-  // Две части: drag-часть показывается везде, клавиатурную (Alt+↑/↓)
-  // на таче скрывает CSS (там нет клавиатуры).
   function renderReorderHint() {
     var dragHint = $("footer-reorder");
     var kbHint = $("footer-reorder-kb");
@@ -520,9 +458,7 @@
     }
   }
 
-  // ---------- Поиск ----------
-  // Фильтрует обе секции по нижнему регистру строки поиска; Esc очищает.
-  // Результаты уже на экране — показываем/прячем готовые карточки.
+  // Поиск
 
   function applyFilter() {
     var input = $("search");
@@ -530,18 +466,17 @@
     filterQuery = q;
     filterGrid($("cards"), $("company-filter-empty"), q);
     filterGrid($("personal-cards"), $("personal-filter-empty"), q);
-    // Живой счётчик найденного — область поиска («всё») и результат на виду
+
     var countEl = $("search-count");
     if (!countEl) return;
     if (!q) { countEl.hidden = true; return; }
     var visible = document.querySelectorAll("#cards .card:not([hidden]), #personal-cards .card:not([hidden])").length;
     countEl.textContent = t("search.count", { n: visible });
     countEl.hidden = false;
-    // Кнопка «Сбросить» — явный выход из фильтра, не только Esc
+
     var clearBtn = $("search-clear");
     if (clearBtn) clearBtn.hidden = !q;
-    // Под фильтром стоячий текст пустой личной секции скрывается —
-    // вместо него секция показывает эхо запроса (как компания)
+
     var standing = $("personal-empty");
     if (standing && !storageBroken) {
       var hasCards = document.querySelectorAll("#personal-cards .card").length > 0;
@@ -559,8 +494,7 @@
       if (match) visible++;
     }
     if (emptyEl) {
-      // Под фильтром обе секции показывают эхо запроса — единый язык:
-      // и когда карточки есть, но не совпали, и когда секция пуста вовсе.
+
       emptyEl.textContent = t("search.noneQuery", { query: q });
       emptyEl.hidden = !(q && visible === 0);
     }
@@ -585,10 +519,7 @@
     });
   }
 
-  // ---------- Перемещение закладки с клавиатуры ----------
-  // Alt+↑/↓ на сфокусированной личной карточке — обмен с соседом
-  // (WCAG 2.2, 2.5.7 Dragging Movements: жест drag не обязан быть единственным
-  // способом изменить порядок). Alt+←/→ нельзя — это Back/Forward.
+  // Перемещение закладки с клавиатуры
 
   function personalIndex(list, id) {
     for (var i = 0; i < list.length; i++) {
@@ -597,9 +528,6 @@
     return -1;
   }
 
-  // Фокус на закладку по id — сравнением атрибутов, а не селектором из id:
-  // в id из рукописного импорта может быть кавычка, селектор бросит
-  // SyntaxError и фокус молча потеряется.
   function focusCardLink(grid, id) {
     var cards = grid.querySelectorAll(".card[data-id]");
     for (var i = 0; i < cards.length; i++) {
@@ -622,9 +550,7 @@
     list[j] = tmp;
     writePersonal(list);
     renderPersonal();
-    // Возврат фокуса ищем сравнением data-id, а не селектором из id:
-    // в id из рукописного импорта может быть кавычка — селектор бросит
-    // SyntaxError, и фокус/live-регион молча потеряются.
+
     focusCardLink(grid, id);
     $("reorder-live").textContent = t("reorder.moved", {
       title: pick(list[j].title),
@@ -646,16 +572,10 @@
     });
   }
 
-  // ---------- Перетаскивание личных закладок ----------
-  // Модель «поток» (spec: «Решённые детали», рекомендация советника):
-  // удержание 350 мс взводит drag, карточка уходит в position:fixed и следует
-  // за указателем, в сетке двигается только .drop-slot placeholder, drop
-  // переставляет запись. Компания не слушается: listener только на
-  // #personal-cards. Тост на reorder не нужен — живой превью и так обратим,
-  // а showToast вытеснил бы ожидающий «Отменить» от удаления.
+  // Перетаскивание личных закладок
 
-  var HOLD_MS = 350; // раньше системных long-press меню (~400–500 мс)
-  var SLOP = 10;     // системный touch-slop: дрожание пальца не взводит drag
+  var HOLD_MS = 350;
+  var SLOP = 10;
   var drag = null;
   var swallowClick = false;
 
@@ -668,9 +588,6 @@
     return out;
   }
 
-  // Число соседей, чей мидпоинт прошёл указатель (порядок чтения: строка →
-  // колонка). Стабильно без гистерезиса: сменой слота сосед уезжает от
-  // указателя, и дрожание ±2 px не возвращает его назад.
   function targetIndex(x, y) {
     var cards = otherDragCards();
     var n = 0;
@@ -722,20 +639,16 @@
 
   function endDrag(commit) {
     var d = drag;
-    drag = null; // до renderPersonal: удаление ноды стреляет lostpointercapture
+    drag = null;
     clearTimeout(d.timer);
     d.card.classList.remove("drag-armed");
-    if (!d.active) return; // взведён-но-неподвижен: обычный тап, клик не давим
+    if (!d.active) return;
     swallowClick = true;
     document.body.classList.remove("is-dragging");
     if (d.card.hasPointerCapture && d.card.hasPointerCapture(d.pointerId)) {
       d.card.releasePointerCapture(d.pointerId);
     }
     if (commit && d.idx !== d.oldIdx) {
-      // idx считался без тащимой карточки — после удаления корректен.
-      // id мог не найтись (рукописный импорт с числовым id): personalIndex
-      // вернёт -1, и splice(-1, 1) переставил бы последнюю карточку —
-      // честнее оставить порядок как был.
       var list = readPersonal();
       var i = personalIndex(list, d.id);
       if (i >= 0) {
@@ -744,9 +657,8 @@
         writePersonal(list);
       }
     }
-    renderPersonal(); // убирает и placeholder, и fixed-карточку
-    // re-render отвязывает ноду тащимой карточки — фокус падал в <body>;
-    // возвращаем его на закладку (куда бы она ни встала)
+    renderPersonal();
+
     if (d.active) focusCardLink($("personal-cards"), d.id);
   }
 
@@ -760,7 +672,7 @@
 
     grid.addEventListener("pointerdown", function (event) {
       swallowClick = false;
-      // Ctrl+click на macOS — это правый клик (контекст-меню): drag не начинаем.
+
       if (drag || !event.isPrimary || event.button !== 0 || event.ctrlKey || filterQuery) return;
       if (event.target.closest("button, input, select, textarea")) return;
       var card = event.target.closest(".card");
@@ -771,7 +683,7 @@
         pointerId: event.pointerId,
         x0: event.clientX,
         y0: event.clientY,
-        rect: card.getBoundingClientRect(), // до любого lift
+        rect: card.getBoundingClientRect(),
         timer: null,
         armed: false,
         active: false,
@@ -791,9 +703,7 @@
 
     document.addEventListener("pointermove", function (event) {
       if (!drag || event.pointerId !== drag.pointerId) return;
-      // Мышь без нажатой кнопки: до взведения это скролл-интент, после —
-      // потерянный pointerup (кнопку отпустили вне окна). В обоих случаях
-      // отменяем, иначе «призрак» прилипает к неподжатой мыши.
+
       if (event.pointerType === "mouse" && event.buttons === 0) { cancelDrag(); return; }
       var dx = event.clientX - drag.x0;
       var dy = event.clientY - drag.y0;
@@ -803,7 +713,7 @@
         return;
       }
       if (!drag.active) {
-        if (!far) return; // взведён, но не двинулся — остаётся тапом
+        if (!far) return;
         startDrag();
       }
       drag.px = event.clientX;
@@ -822,28 +732,18 @@
     });
     window.addEventListener("blur", cancelDrag);
 
-    // touch-action нельзя переключить в середине жеста (UA фиксирует его на
-    // touchstart), поэтому «движение = скролл» до взведения сохраняем тем,
-    // что давим touchmove только после взведения; listener на сетке — не на
-    // document, иначе он был бы пассивным по умолчанию.
     grid.addEventListener("touchmove", function (event) {
       if (drag && drag.armed) event.preventDefault();
     }, { passive: false });
-    // поверхность drag — растянутая ссылка: нативный dragstart роняет жест
+
     grid.addEventListener("dragstart", function (event) {
       event.preventDefault();
     });
-    // системные long-press меню срабатывают позже наших 350 мс — давим во время drag
+
     grid.addEventListener("contextmenu", function (event) {
       if (drag) event.preventDefault();
     });
 
-    // Ровно один клик после реального drag; клавиатурные (detail === 0) проходят.
-    // Сброс на ЛЮБОМ новом pointerdown (capture, document): браузер может
-    // вообще не послать click после drag — pointerup внутри endDrag делает
-    // renderPersonal, нода тащимой карточки отвязывается, и клик не
-    // диспетчеризуется вовсе. Тогда флаг оставался бы взведённым до следующего
-    // pointerdown на личной сетке — и съедал первый клик где угодно.
     document.addEventListener("pointerdown", function () {
       swallowClick = false;
     }, true);
@@ -855,8 +755,7 @@
     }, true);
   }
 
-  // ---------- Диалог справки «?» ----------
-  // Кнопка появляется только на карточках с полем help в конфиге.
+  // Диалог справки ?
 
   function openHelp(card) {
     var dialog = $("help-dialog");
@@ -887,11 +786,10 @@
     }
   }
 
-  // ---------- Диалог закладки: добавление и редактирование ----------
-  // editId пуст — создаём новую; заполнен — обновляем существующую.
+  // Диалог закладки: добавление и редактирование
 
   var editId = null;
-  var editSnapshot = null; // значение до правки — для «Отменить»
+  var editSnapshot = null;
 
   function syncDialogTitle() {
     $("card-dialog-title").textContent = editId ? t("dialog.edit") : t("dialog.title");
@@ -934,7 +832,6 @@
       dialog.close();
     });
 
-    // Правка поля снимает флаг невалидности до следующей попытки
     [$("f-title"), $("f-url")].forEach(function (input) {
       if (input) input.addEventListener("input", function () {
         input.removeAttribute("aria-invalid");
@@ -949,9 +846,7 @@
       var error = $("form-error");
       $("f-title").removeAttribute("aria-invalid");
       $("f-url").removeAttribute("aria-invalid");
-      // Ошибка называет конкретное поле: пустой заголовок, пустая ссылка
-      // или ссылка, которую не удалось разобрать (в т.ч. с пробелами —
-      // браузер молча закодировал бы их и сохранил битый адрес).
+
       var invalidInput = null, message = "";
       if (!title) { invalidInput = $("f-title"); message = t("error.title"); }
       else if (!urlRaw) { invalidInput = $("f-url"); message = t("error.urlEmpty"); }
@@ -983,9 +878,7 @@
         writePersonal(list);
         renderPersonal();
         dialog.close();
-        // правка тоже откатывается — как удаление. Заменяем запись по id,
-        // а не вставляем копию: правка перезаписала слот, и вставка без
-        // удаления создавала дубликат с двумя одинаковыми data-id.
+
         showToast(t("toast.updated", { title: title }), function () {
           if (!editSnapshot) return;
           var restored = readPersonal();
@@ -1010,7 +903,7 @@
     });
   }
 
-  // ---------- Экспорт / импорт ----------
+  // Экспорт / импорт
 
   function initBackup() {
     $("export-btn").addEventListener("click", function () {
@@ -1047,8 +940,7 @@
 
           incoming.forEach(function (card) {
             if (!card) return;
-            // pick() на случай, если в импорте поля-карты {ru, en}:
-            // строка вернётся как есть, карта — значением текущего языка.
+
             var title = pick(card.title);
             var url = normalizeUrl(pick(card.url)) || pick(card.url);
             if (!title || !url) return;
@@ -1078,9 +970,7 @@
     });
   }
 
-  // ---------- Запуск ----------
-  // init* — только подписки на события (один раз);
-  // всё, что пишет в DOM, живёт в render().
+  // Запуск
 
   document.addEventListener("DOMContentLoaded", function () {
     initTheme();

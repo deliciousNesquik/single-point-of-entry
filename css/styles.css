@@ -1,9 +1,3 @@
-/* ============================================================
-   single-point-of-entry — базовые стили
-   Тема управляется атрибутом data-theme на <html>.
-   Акцентный цвет приходит из js/config.js (переменная --accent).
-   ============================================================ */
-
 * { box-sizing: border-box; }
 
 :root {
@@ -161,18 +155,15 @@ body {
 
 .icon-btn:hover { border-color: var(--ink-2); }
 
-/* Кнопка смены языка: двухбуквенный код вместо символа */
 .icon-btn-lang {
   font-size: 13px;
   font-weight: 700;
   letter-spacing: .02em;
 }
 
-/* Язык выбран не исходный: разметка (она на языке источника) скрыта
-   до первого apply() в js/i18n.js, чтобы не мигал чужой текст. */
 html[data-i18n-pending] body { visibility: hidden; }
 
-/* ----- Контент ----- */
+/* Контент */
 
 .page {
   flex: 1;
@@ -185,7 +176,6 @@ html[data-i18n-pending] body { visibility: hidden; }
 .section { margin-bottom: 36px; }
 
 .section-title {
-  /* роль — «бровь» секции: ниже тела, капс и трекинг отделяют её от контента */
   margin: 0 0 14px;
   font-size: 11px;
   font-weight: 700;
@@ -217,7 +207,7 @@ html[data-i18n-pending] body { visibility: hidden; }
   gap: 14px;
 }
 
-/* ----- Карточка ----- */
+/* Карточка */
 
 .card {
   position: relative;
@@ -235,7 +225,7 @@ html[data-i18n-pending] body { visibility: hidden; }
 .card:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow-hover);
-  /* Fallback без color-mix: в старых браузерах ховер чуть проще, но виден */
+  /* Fallback без color-mix в старых браузерах ховер чуть проще, но виден */
   border-color: var(--ink-2);
   border-color: color-mix(in srgb, var(--ink) 25%, var(--line));
 }
@@ -251,10 +241,8 @@ html[data-i18n-pending] body { visibility: hidden; }
 .card-title {
   flex: 1;
   margin: 0;
-  /* 17px против 13.5px описания — шаг ≥1.25 (иерархия без инверсии) */
   font-size: 17px;
   line-height: 1.3;
-  /* двухстрочный конверт: все карточки в обеих секциях одной высоты */
   min-height: calc(2 * 1.3em);
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -302,7 +290,6 @@ html[data-i18n-pending] body { visibility: hidden; }
   background: var(--warn-bg);
 }
 
-/* Нейтральный информационный бейдж (доступ в диалоге справки) */
 .badge--info {
   color: var(--muted);
   background: var(--line-soft);
@@ -313,8 +300,6 @@ html[data-i18n-pending] body { visibility: hidden; }
   margin-left: auto;
 }
 
-/* вся карточка — одна ссылка (stretched link);
-   delete и его hit-area лежат сверху по z-order */
 .card-link::after {
   content: "";
   position: absolute;
@@ -327,7 +312,6 @@ html[data-i18n-pending] body { visibility: hidden; }
   outline-offset: -2px;
 }
 
-/* Бейдж клавиши быстрого доступа (1-9, 0) */
 .card-key {
   flex: none;
   min-width: 20px;
@@ -356,7 +340,6 @@ html[data-i18n-pending] body { visibility: hidden; }
   cursor: pointer;
   font-size: 15px;
   line-height: 1;
-  /* приглушённые в покое: аффорданс виден всегда, яркость — по ховеру */
   opacity: .45;
   transition: opacity .15s ease;
 }
@@ -370,7 +353,6 @@ html[data-i18n-pending] body { visibility: hidden; }
   border-color: var(--accent);
 }
 
-/* Кнопка «?» — справка по сервису (карточки с полем help в конфиге) */
 .card-help {
   position: relative;
   z-index: 1;
@@ -395,7 +377,6 @@ html[data-i18n-pending] body { visibility: hidden; }
   border-color: var(--ink-2);
 }
 
-/* Плитка с первой буквой — закладка без иконки (как логотип в шапке) */
 .card-letter {
   flex: none;
   width: 24px;
@@ -410,7 +391,6 @@ html[data-i18n-pending] body { visibility: hidden; }
   place-items: center;
 }
 
-/* Кнопка-карандаш — редактирование личной закладки */
 .card-edit {
   position: relative;
   z-index: 1;
@@ -448,9 +428,6 @@ html[data-i18n-pending] body { visibility: hidden; }
   border-color: var(--ink-2);
 }
 
-/* Перетаскивание личных закладок (удержание → поток).
-   at-rest свойства обязаны жить в покое: iOS выключает выделение
-   и callout только до касания, в момент взведения уже поздно. */
 #personal-cards .card {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -466,14 +443,12 @@ html[data-i18n-pending] body { visibility: hidden; }
 }
 
 .card.dragging {
-  /* без этого hover-переход .card заставит призрак отставать от указателя */
   transition: none;
   cursor: grabbing;
   will-change: transform;
 }
 
 .drop-slot {
-  /* --line на фоне даёт ~1.2:1 — слот посадки не виден; --muted различим */
   border: 2px dashed var(--muted);
   border-radius: var(--radius);
 }
@@ -488,7 +463,6 @@ body.is-dragging {
   .card.drag-armed { transition: none; }
 }
 
-/* Поиск по всем закладкам — живёт в топбаре, объём виден сразу */
 .search {
   flex: 0 1 220px;
   min-width: 150px;
@@ -534,7 +508,7 @@ body.is-dragging {
 
 .search::placeholder { color: var(--muted); }
 
-/* ----- Кнопки, пустое состояние, подвал ----- */
+/* Кнопки, пустое состояние, подвал */
 
 .btn {
   display: inline-flex;
@@ -591,8 +565,6 @@ body.is-dragging {
 }
 
 .footer {
-  /* Прилипающая панель: «Powered by» и подсказки видны без прокрутки.
-     Полупрозрачный фон + blur — контент мягко уходит под панель. */
   position: sticky;
   bottom: 0;
   z-index: 10;
@@ -602,7 +574,6 @@ body.is-dragging {
   flex-wrap: wrap;
   padding: 7px 20px;
   border-top: 1px solid var(--line-soft);
-  /* Fallback без color-mix: непрозрачная подложка вместо frosted-стекла */
   background: var(--surface);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   -webkit-backdrop-filter: blur(10px);
@@ -611,7 +582,7 @@ body.is-dragging {
   font-size: 12px;
 }
 
-/* ----- Диалог добавления карточки ----- */
+/* Диалог добавления карточки */
 
 .dialog {
   width: min(420px, calc(100vw - 32px));
@@ -662,7 +633,7 @@ body.is-dragging {
   margin-top: 6px;
 }
 
-/* ----- Диалог справки «?» ----- */
+/* Диалог справки ? */
 
 .help-desc {
   margin: 0 0 12px;
@@ -683,7 +654,7 @@ body.is-dragging {
   border-top: 1px solid var(--line-soft);
 }
 
-/* ----- Доступность и мелкие экраны ----- */
+/* Доступность и мелкие экраны */
 
 .btn:focus-visible,
 .icon-btn:focus-visible,
@@ -693,7 +664,7 @@ body.is-dragging {
   outline-offset: 2px;
 }
 
-/* ----- Скрытые и экранные подсказки ----- */
+/* Скрытые и экранные подсказки */
 
 .sr-only {
   position: absolute;
@@ -707,7 +678,7 @@ body.is-dragging {
   border: 0;
 }
 
-/* ----- Тост отмены удаления ----- */
+/* Тост отмены удаления */
 
 .toast {
   position: fixed;
@@ -738,7 +709,7 @@ body.is-dragging {
   font-weight: 600;
 }
 
-/* ----- Доступность и мелкие экраны ----- */
+/* Доступность и мелкие экраны */
 
 ::selection {
   /* Fallback без color-mix */
@@ -750,8 +721,6 @@ body.is-dragging {
   body, .card { transition: none; }
 }
 
-/* Тач: невидимых целей нет — delete всегда виден и крупнее;
-   подсказка клавиатурных хоткеев не имеет смысла */
 @media (pointer: coarse) {
   .card-del {
     opacity: 1;
@@ -772,17 +741,14 @@ body.is-dragging {
     height: 40px;
     margin: -8px -2px 0 0;
   }
-  /* тап-цели секции — не ниже 44px (критика Sam) */
   .section-actions .btn {
     min-height: 44px;
     min-width: 44px;
   }
-  /* клавиатурные бейджи на сенсорном экране неуместны */
   .card-key { display: none; }
 }
 
 @media (hover: none) {
-  /* на таче клавиатурных подсказок нет — только drag-часть */
   #footer-hotkeys, #footer-reorder-kb { display: none; }
 }
 
@@ -802,15 +768,10 @@ body.is-dragging {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* поиск — отдельной строкой на всю ширину, под шапкой */
   .search { order: 10; flex-basis: 100%; }
   .search-count { order: 11; }
-  /* подписи кнопок остаются: «Экспорт»/«Импорт» различаются только стрелкой,
-     без текста их не различить */
   .section-actions .btn-label { display: inline; }
   .section-actions .btn { padding: 7px 10px; }
-  /* футер-панель на телефоне: одна строка «поддержка · Powered by»;
-     клавиатурные подсказки на узком экране неуместны */
   .footer { font-size: 10.5px; padding: 6px 12px; gap: 4px 10px; }
   #footer-reorder, #footer-hotkeys, #footer-reorder-kb { display: none; }
 }

@@ -1,12 +1,3 @@
-// ============================================================
-// single-point-of-entry — переводы интерфейса (RU / EN).
-// Здесь только «хром»: подписи кнопок, диалог, сообщения.
-// Содержимое из js/config.js переводится картами вида
-//   title: { ru: "База знаний", en: "Knowledge base" }
-// в самих полях конфига.
-//
-// Как добавить язык: допишите блок в DICT и название в NAMES.
-// ============================================================
 window.SPOE_I18N = (function () {
   "use strict";
 
@@ -139,24 +130,17 @@ window.SPOE_I18N = (function () {
     }
   };
 
-  // Самоназвания языков — для aria-label кнопки переключения.
   var NAMES = { ru: "Русский", en: "English" };
 
-  // Какие атрибуты заполняет apply(): data-i18n, data-i18n-title, …
   var SUFFIXES = ["", "-title", "-placeholder", "-aria-label"];
   var SELECTOR = SUFFIXES.map(function (s) { return "[data-i18n" + s + "]"; }).join(",");
 
   var root = document.documentElement;
-  // Язык разметки в index.html: на нём написан статический текст,
-  // он же — последний fallback.
   var sourceLang = root.getAttribute("lang") || "ru";
   var locales = Object.keys(DICT);
   var listeners = [];
   var locale;
 
-  // ---------- Разрешение языка ----------
-  // 1) явный выбор пользователя, 2) языки браузера по порядку,
-  // 3) язык разметки, 4) первый язык словаря.
   function resolve() {
     var saved = null;
     try { saved = localStorage.getItem(KEY); } catch (e) {}
@@ -172,10 +156,8 @@ window.SPOE_I18N = (function () {
     return locales.indexOf(sourceLang) >= 0 ? sourceLang : locales[0];
   }
 
-  // ---------- Перевод ----------
+  // Перевод
 
-  // t("card.deleteAria", { title: "Вики" }) -> "Удалить закладку Вики".
-  // Отсутствующий ключ возвращается как есть — видно сразу, не ломает страницу.
   function t(key, params) {
     var text = (DICT[locale] || {})[key];
     if (text == null) {
@@ -188,8 +170,6 @@ window.SPOE_I18N = (function () {
     });
   }
 
-  // Значение из конфига: строка остаётся как есть, карта {ru, en} —
-  // берётся текущий язык, иначе язык разметки, иначе первое значение.
   function pick(value) {
     if (typeof value !== "object" || value === null) return value == null ? "" : String(value);
     var text = value[locale] != null ? value[locale] : value[sourceLang];
@@ -199,7 +179,6 @@ window.SPOE_I18N = (function () {
     return text == null ? "" : String(text);
   }
 
-  // Заполняет статическую разметку: data-i18n="ключ" и data-i18n-<атрибут>.
   function apply(scope) {
     var nodes = (scope || document).querySelectorAll(SELECTOR);
     for (var i = 0; i < nodes.length; i++) {
@@ -213,11 +192,10 @@ window.SPOE_I18N = (function () {
         else node.setAttribute(suffix.slice(1), text);
       }
     }
-    // Первый apply() снимает «скрыто до перевода» (см. ниже).
     root.removeAttribute("data-i18n-pending");
   }
 
-  // ---------- Смена языка ----------
+  // Смена языка
 
   function setLocale(next) {
     if (next === locale || locales.indexOf(next) < 0) return;
@@ -233,10 +211,6 @@ window.SPOE_I18N = (function () {
 
   locale = resolve();
 
-  // Файл подключён в <head>, поэтому выполняется до первой отрисовки:
-  // <html lang> правильный сразу; если язык не совпадает с разметкой,
-  // текст разметки скрыт до первого apply() в app.js (иначе мигнёт).
-  // Страховка на случай, если app.js не выполнился.
   root.setAttribute("lang", locale);
   if (locale !== sourceLang) {
     root.setAttribute("data-i18n-pending", "");
