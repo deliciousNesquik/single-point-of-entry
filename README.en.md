@@ -19,8 +19,9 @@ dependencies — fork it, edit the config, and deploy to any static hosting.
   preference.
 - **Hotkeys** — «1»–«9», «0» open the first ten cards; badges on the cards
   show the current mapping.
-- **Search** — filters both sections by title, description, access condition
-  and URL (Esc clears).
+- **Search** — lives in the header and filters both sections by title,
+  description, access condition and URL; a live found-counter and a Clear
+  button sit next to the field (Esc clears too).
 - **Editing** — a personal bookmark can be changed: the pencil on the card
   opens the same form pre-filled with current values.
 - **Drag-to-reorder** — personal bookmark order changes by press-and-hold
@@ -54,12 +55,21 @@ python3 -m http.server 8000
 ```
 single-point-of-entry/
 ├── index.html        # markup: header, sections, footer, dialogs; data-i18n attrs
+├── .github/
+│   └── workflows/    # CI: runs the e2e suite on every push
 ├── css/
 │   └── styles.css    # themes (light/dark via data-theme) and components
-└── js/
-    ├── config.js     # CONFIG: name, logo, cards, footer
-    ├── i18n.js       # interface dictionaries (ru/en), language selection
-    └── app.js        # rendering, theme, personal bookmarks, export/import
+├── js/
+│   ├── config.js     # CONFIG: name, logo, cards, footer
+│   ├── i18n.js       # interface dictionaries (ru/en), language selection
+│   └── app.js        # rendering, themes, personal bookmarks, search, drag reorder
+├── tests/            # trusted-input e2e suite (see tests/README.md)
+├── README.md         # docs (RU)
+├── README.en.md      # docs (EN)
+├── GLOSSARY.md       # terminology
+├── PRODUCT.md        # product frame
+├── CHANGELOG.md      # release history
+└── LICENSE           # MIT
 ```
 
 ## Cards in the config
@@ -183,11 +193,16 @@ separate browser profiles or tab folders.
 ## Verification
 
 `tests/verify.js` is an e2e suite with **trusted input** — real mouse and
-keyboard events via Playwright. See [tests/README.md](tests/README.md).
+keyboard events via Playwright. The full scenario list lives in
+[tests/README.md](tests/README.md).
 
 ```bash
 cd tests && npm install playwright-core && node verify.js ..
 ```
+
+The script finds a Chrome/Chromium on its own (or set `CHROME_PATH`). The
+same suite runs on every push in GitHub Actions —
+`.github/workflows/verify.yml`.
 
 ## Roadmap ideas
 
