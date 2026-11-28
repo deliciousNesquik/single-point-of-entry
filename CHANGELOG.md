@@ -1,0 +1,173 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## 1.1.2 — 2026-11-28
+
+### Changed
+
+- Demo config restored to neutral placeholders («Моя компания»,
+  `example.com` services) after a temporary real-content test fill.
+  The neutral fill is the state intended for publishing.
+- Phone-directory demo card now uses `directory.example.com` instead of
+  a private IP address.
+- Publishing hygiene: the URL-format error example no longer references an
+  internal hostname (`wiki.example.com` now), and dev-workflow artifacts
+  (`.impeccable/`) are untracked.
+- CI: the trusted-input suite runs on every push/PR
+  (`.github/workflows/verify.yml`, 35 scenarios).
+
+## 1.1.1 — 2026-11-27
+
+### Added
+
+- Per-field form validation: the error names the failing field — empty title,
+  empty URL, or a URL that cannot be parsed (including values with spaces,
+  which Chromium silently percent-encodes into a broken address). The invalid
+  input gets `aria-invalid` + `aria-describedby` and receives focus.
+- A visible «Сбросить» (Clear) button next to the search counter.
+- `PRODUCT.md`: the product frame (audience, intentional neutrality, storage
+  decisions) so design critiques stop re-litigating settled choices.
+- The e2e suite grew to 35 scenarios (form validation per field, search
+  clear button, personal-section empty state under filter, delete under
+  active filter, type scale, coarse-pointer badge hiding).
+
+### Changed
+
+- Card titles step up to 17px (≥1.25× over descriptions); section titles are
+  proper 11px-cap eyebrows — no more size inversion with body text.
+- Delete/edit buttons are visible at rest at reduced weight (full on
+  hover/focus; touch sizing unchanged) — the affordance no longer hides.
+- Hotkey badges are hidden on touch devices (`pointer: coarse`), matching
+  the footer hint behaviour.
+
+### Fixed
+
+- Under an active search the personal section shows the query-aware empty
+  state too — the standing «bookmarks will appear here» text is suppressed
+  while filtering.
+- Deleting or editing bookmarks under an active filter no longer reveals
+  non-matching cards: the filter re-applies after every personal-list
+  mutation (before, a re-render showed cards the query should have hidden).
+
+## 1.1.0 — 2026-11-27
+
+### Added
+
+- Live «Найдено: N» counter next to the search field — the result count for
+  both sections is visible while typing.
+- Trustworthy failure for browser storage: if `localStorage` is unreadable
+  (privacy mode, broken JSON), the personal section shows an error banner and
+  writes are blocked, instead of silently showing an empty list that the next
+  «Добавить» would write over the real data.
+- The e2e suite grew to 29 scenarios (search placement and counter, hint
+  freshness, delete-focus flow, broken-storage behaviour, phone footer).
+
+### Changed
+
+- Search moved to the header with an explicit scope — «Поиск по всем
+  закладкам…»; on narrow screens it takes its own full-width row, and the
+  brand no longer truncates.
+- On phones (≤560px) the footer collapses to one line (support + «Powered
+  by»); keyboard hints are hidden at narrow widths — they are useless there.
+- Export/Import buttons keep their text labels on narrow screens: the icons
+  alone (↓/↑) differed only by arrow direction.
+- Delete/edit toasts now surface the ~9-second undo window in the toast copy.
+
+### Fixed
+
+- Footer hints no longer go stale between full re-renders: deleting the last
+  personal bookmark hides them immediately, adding one back shows them.
+- Deleting a bookmark moves focus to the toast's «Отменить» button and returns
+  it to the bookmark afterwards (before, focus silently fell to `<body>`).
+
+## 1.0.3 — 2026-11-27
+
+### Fixed
+
+- Older engines (Chrome ≤110, Safari ≤16.1, Firefox ESR ≤112) dropped
+  `color-mix()` declarations with no fallback: the sticky footer rendered
+  with a transparent background, card hover lost its border tint and
+  `::selection` was invisible. Every `color-mix` line now sits after a
+  plain-color fallback; the frosted footer degrades to an opaque bar.
+
+## 1.0.2 — 2026-11-27
+
+### Changed
+
+- The footer is a sticky bottom bar: «Powered by», the hotkey and drag hints
+  are visible without scrolling at any screen height. Compact frosted styling
+  (translucent background, backdrop blur, hairline top border); hints wrap on
+  narrow screens, keyboard hints stay hidden on touch devices.
+
+## 1.0.1 — 2026-11-27
+
+### Fixed
+
+- A drag no longer sticks to the mouse when the button is released outside
+  the window: mousemove with no pressed buttons cancels the drag in any
+  state, not only before arming.
+- Ctrl+click (the macOS right-click semantic) no longer starts a drag or
+  suppresses the context menu on personal bookmarks.
+- The drop slot is visible now: its border uses `--muted` (`--line` gave
+  ~1.2:1 contrast against the background).
+- Focus returns to the dragged bookmark after a drop instead of falling to
+  `<body>` (the post-drop re-render detached the node).
+
+### Changed
+
+- Footer hints split in two: the drag hint shows everywhere, the keyboard
+  hint (Alt+Arrow) only on hover-capable devices. Wording follows the
+  glossary («закладка» for personal items).
+
+## 1.0.0 — 2026-11-27
+
+First tagged release of the start-page template.
+
+### Added
+
+- Company bookmarks from a single-file config (`js/config.js`) — the only file
+  a fork author needs to edit; graceful fallbacks for missing optional fields.
+- Personal bookmarks in `localStorage`: add/edit/delete, all undoable via toast
+  (~9 s); JSON export/import with merge and de-duplication.
+- Press-and-hold drag-to-reorder (~350 ms, flow model with a live drop slot)
+  for personal bookmarks; safe around scrolling, native link drag and system
+  long-press menus.
+- Keyboard reorder Alt+ArrowUp/ArrowDown on a focused personal bookmark with
+  an `aria-live` announcement (WCAG 2.2, criterion 2.5.7).
+- Hotkeys «1»–«9», «0» open the first ten cards; positional digit badges,
+  recalculated on every render.
+- Search filter across both sections (Esc clears, empty state echoes the
+  query).
+- RU/EN interface with pre-paint locale resolution; config text fields accept
+  `{ru, en}` maps.
+- Light/dark themes; status pill; per-card «?» help dialog; access-level
+  badges (open / login / request).
+- URL normalization with an http/https allowlist — imported `javascript:` or
+  `data:` URLs cannot execute.
+- Emoji icons are trimmed by graphemes (`Intl.Segmenter`) — multi-codepoint
+  emoji survive.
+- Extension point between config and app (`js/cards.js`) for generated or
+  large bookmark lists.
+- Trusted-input e2e suite (`tests/verify.js`, 18 scenarios) with real mouse
+  and keyboard events.
+
+### Fixed
+
+- Hotkey badges no longer vanish after the first edit/delete/reorder
+  (assignment is positional and recomputed on every render).
+- The first click after a drag is no longer swallowed (post-drop re-render
+  detaches the dragged node, so no click event fires and the one-shot
+  suppressor stayed armed).
+- Edit → «Отменить» no longer duplicates the bookmark (undo replaces by id).
+- Footer hotkeys hint stays visible for forks without company cards.
+- A broken config no longer shifts personal hotkey badges by one.
+- Dragging a bookmark whose id is missing from storage is a safe no-op.
+- Ids containing quotes no longer lose focus and live announcements on
+  keyboard reorder.
+
+### Security
+
+- Bookmark URLs are normalized and allowlisted to http/https; `javascript:`
+  and `data:` schemes from a malicious import are rejected on entry.
