@@ -83,7 +83,7 @@ window.SPOE_CONFIG = {
         ru: "Рабочая почта: письма, календарь, встречи.",
         en: "Work email: messages, calendar, meetings.",
       },
-      access: { ru: "по логину", en: "login" },
+      access: ACCESS_ACCOUNT,
       accessLevel: "login",
     },
     {
@@ -124,8 +124,8 @@ window.SPOE_CONFIG = {
       title: { ru: "Обучение", en: "Learning" },
       url: "https://learn.example.com/",
       description: {
-        ru: "Курсы и материалы для профессионального роста.",
-        en: "Courses and materials for professional growth.",
+        ru: "Курсы и материалы для профессионального роста и развития.",
+        en: "Courses and materials for professional growth and development.",
       },
       access: ACCESS_ACCOUNT,
       accessLevel: "login",

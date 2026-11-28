@@ -620,6 +620,7 @@ body.is-dragging {
   font: inherit;
 }
 
+.dialog input::placeholder { color: var(--muted); }
 .dialog input:focus {
   outline: none;
   border-color: var(--ink-2);

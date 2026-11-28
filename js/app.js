@@ -468,14 +468,18 @@
     filterGrid($("personal-cards"), $("personal-filter-empty"), q);
 
     var countEl = $("search-count");
-    if (!countEl) return;
-    if (!q) { countEl.hidden = true; return; }
-    var visible = document.querySelectorAll("#cards .card:not([hidden]), #personal-cards .card:not([hidden])").length;
-    countEl.textContent = t("search.count", { n: visible });
-    countEl.hidden = false;
-
     var clearBtn = $("search-clear");
-    if (clearBtn) clearBtn.hidden = !q;
+    if (!q) {
+      if (countEl) countEl.hidden = true;
+      if (clearBtn) clearBtn.hidden = true;
+      return;
+    }
+    var visible = document.querySelectorAll("#cards .card:not([hidden]), #personal-cards .card:not([hidden])").length;
+    if (countEl) {
+      countEl.textContent = t("search.count", { n: visible });
+      countEl.hidden = false;
+    }
+    if (clearBtn) clearBtn.hidden = false;
 
     var standing = $("personal-empty");
     if (standing && !storageBroken) {
@@ -508,7 +512,6 @@
       if (event.key === "Escape") {
         input.value = "";
         applyFilter();
-        input.blur();
       }
     });
     var clearBtn = $("search-clear");

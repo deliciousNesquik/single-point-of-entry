@@ -3,6 +3,27 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.1.3 — 2026-11-28
+
+### Fixed
+
+- The «Сбросить» (Clear) button no longer stays visible after Esc clears the
+  search: applyFilter's empty-query early return skipped the button update.
+  Esc also keeps focus in the search field now instead of dropping it to
+  `<body>`.
+- Dialog placeholders are readable in the dark theme: they use `--muted`
+  (was the browser-default gray at ~4.1:1 contrast).
+
+### Changed
+
+- The demo config speaks one badge language: «Почта» points at
+  `ACCESS_ACCOUNT` instead of an inline «по логину» map.
+- The Learning card description no longer ends in a one-word straggler
+  ("growth." alone on the last line at common card widths).
+- The config header documents the ink/accent color decision (neutral focus
+  and hover; red reserved for danger and the primary button) so forks
+  inherit it.
+
 ## 1.1.2 — 2026-11-28
 
 ### Changed

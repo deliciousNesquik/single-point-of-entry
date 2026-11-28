@@ -472,6 +472,48 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
   }
 
 
+  console.log('DBG: reached 29');
+  // --- 29. Esc в поиске: «Сбросить» прячется, фокус остаётся в поле
+  {
+    try {
+      await page.click('#search'); await sleep(80);
+      await page.fill('#search', 'по'); await sleep(100);
+      const before = await page.evaluate(() => ({ clear: !document.getElementById('search-clear').hidden, focus: document.activeElement.id }));
+      await page.keyboard.press('Escape'); await sleep(120);
+      const after = await page.evaluate(() => ({ q: document.getElementById('search').value, clear: !document.getElementById('search-clear').hidden, focus: document.activeElement.id }));
+      console.log('DBG29 values:', JSON.stringify({ before, after }));
+      check('Esc: запрос очищен, «Сбросить» скрыт, фокус в поле', before.clear === true && after.q === '' && after.clear === false && after.focus === 'search', JSON.stringify({ before, after }));
+    } catch (e) {
+      check('Esc: запрос очищен, «Сбросить» скрыт, фокус в поле', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 30. Тёмная тема: плейсхолдеры диалога читаемы (= --muted)
+  {
+    try {
+      await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark')); await sleep(80);
+      const r = await page.evaluate(() => { const ph = getComputedStyle(document.getElementById('f-title'), '::placeholder').color; const muted = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim(); const probe = document.createElement('div'); probe.style.color = 'var(--muted)'; document.body.appendChild(probe); const mutedComputed = getComputedStyle(probe).color; probe.remove(); return { ph, muted, mutedComputed }; });
+      await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light')); await sleep(80);
+      check('тёмная тема: плейсхолдер диалога = --muted (AA)', r.ph === r.mutedComputed, JSON.stringify(r));
+    } catch (e) {
+      check('тёмная тема: плейсхолдер диалога = --muted (AA)', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 31. Конфиг: единый язык бейджей и описание Обучения без слова-висяки
+  {
+    try {
+      const r = await page.evaluate(() => { const titleStr = (c) => (c.title && typeof c.title === 'object' && !Array.isArray(c.title)) ? ((c.title.ru || '') + ' ' + (c.title.en || '')) : String(c.title || ''); const mail = window.SPOE_CONFIG.cards.find((c) => (c.url || '').indexOf('mail') >= 0); const learn = window.SPOE_CONFIG.cards.find((c) => /Обучение|Learning/i.test(titleStr(c))); const d = learn && learn.description; const learnEn = typeof d === 'object' ? (d.en || '') : String(d || ''); return { mailAccess: mail && mail.access && (mail.access.ru || mail.access), learnEn: learnEn }; });
+      const singleBadgeLanguage = r.mailAccess === 'по учётной записи';
+      const noStraggler = /development\.$/.test(r.learnEn);
+      console.log('DBG31:', JSON.stringify(r));
+      check('конфиг: Почта — «по учётной записи» (без «по логину»), EN Обучения без висяки', singleBadgeLanguage && noStraggler, JSON.stringify(r));
+    } catch (e) {
+      check('конфиг: Почта — «по учётной записи» (без «по логину»), EN Обучения без висяки', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+
   await browser.close();
   server.close();
 
