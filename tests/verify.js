@@ -514,6 +514,78 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
   }
 
 
+  // --- 32. Тост не перекрывает прилипающий футер
+  {
+    try {
+      await seed([{ id: 'k1', title: 'Alpha', url: 'https://a.example.com/' }]);
+      await load();
+      await page.click('#add-card-btn');
+      await page.fill('#f-title', 'Новая');
+      await page.fill('#f-url', 'https://new.example.com/');
+      await page.click('#card-dialog-submit'); await sleep(150);
+      const r = await page.evaluate(() => { const t = document.getElementById('toast').getBoundingClientRect(); const f = document.querySelector('.footer').getBoundingClientRect(); return { toastBottom: Math.round(t.bottom), footerTop: Math.round(f.top), overlap: t.bottom > f.top + 1 }; });
+      check('тост: не перекрывает прилипающий футер', r.overlap === false, JSON.stringify(r));
+    } catch (e) {
+      check('тост: не перекрывает прилипающий футер', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 33. Футер компактный на низком вьюпорте (зум-прокси)
+  {
+    try {
+      await page.setViewportSize({ width: 1280, height: 400 }); await sleep(100);
+      const h = await page.evaluate(() => Math.round(document.querySelector('.footer').getBoundingClientRect().height));
+      check('низкий вьюпорт: футер ≤ 44px', h <= 44, 'h=' + h);
+      await page.setViewportSize({ width: 1280, height: 800 }); await sleep(100);
+    } catch (e) {
+      check('низкий вьюпорт: футер ≤ 44px', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 34. Ошибка формы сидит под невалидным полем
+  {
+    try {
+      await page.click('#add-card-btn');
+      await page.click('#card-dialog-submit'); await sleep(120);
+      const r = await page.evaluate(() => { const err = document.getElementById('form-error'); const label = err.previousElementSibling; return { underTitle: err.previousElementSibling === document.querySelector('#card-form label'), inForm: !!err.closest('#card-form'), visible: !err.hidden }; });
+      check('ошибка формы: под полем, в форме, видима', r.underTitle && r.inForm && r.visible, JSON.stringify(r));
+      await page.click('#card-cancel'); await sleep(100);
+    } catch (e) {
+      check('ошибка формы: под полем, в форме, видима', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 35. Дубликат URL при добавлении: блокируется с понятной ошибкой
+  {
+    try {
+      await page.click('#add-card-btn');
+      await page.fill('#f-title', 'Дубль БЗ');
+      await page.fill('#f-url', 'kb.example.com');
+      await page.click('#card-dialog-submit'); await sleep(120);
+      const r = await page.evaluate(() => ({ open: document.getElementById('card-dialog').open, err: document.getElementById('form-error').textContent, errVisible: !document.getElementById('form-error').hidden }));
+      const before = await page.evaluate(() => JSON.parse(localStorage.getItem('spoe:personal-bookmarks')).length);
+      check('дубликат: блокируется, ошибка про ссылку, хранилище не выросло', r.open === true && r.errVisible && /уже|already/i.test(r.err) && before === 2, JSON.stringify({ r, before }));
+      await page.click('#card-cancel'); await sleep(100);
+    } catch (e) {
+      check('дубликат: блокируется, ошибка про ссылку, хранилище не выросло', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 36. Дубликат из конфига: kb.example.com тоже блокируется (company-карточка)
+  {
+    try {
+      await page.click('#add-card-btn');
+      await page.fill('#f-title', 'Дубль компании');
+      await page.fill('#f-url', 'kb.example.com/');
+      await page.click('#card-dialog-submit'); await sleep(120);
+      const r = await page.evaluate(() => ({ open: document.getElementById('card-dialog').open, err: document.getElementById('form-error').textContent }));
+      await page.click('#card-cancel'); await sleep(100);
+      check('конфиг-дубликат: блокируется', r.open === true && /уже|already/i.test(r.err), JSON.stringify(r));
+    } catch (e) {
+      check('конфиг-дубликат: блокируется', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
   await browser.close();
   server.close();
 

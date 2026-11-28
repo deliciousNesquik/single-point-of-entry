@@ -3,6 +3,40 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.1.4 — 2026-11-28
+
+### Fixed
+
+- The «Сбросить» (Clear) button no longer stays visible after Esc clears
+  the search: applyFilter's empty-query early return skipped the button
+  update. Esc also keeps focus in the search field now instead of dropping
+  it to `<body>`.
+- Dialog placeholders are readable in the dark theme: they use `--muted`
+  (was the browser-default gray at ~4.1:1 contrast).
+- The form error message now sits directly under the failing field instead
+  of at the bottom of the dialog.
+- Adding a bookmark with a URL that is already present (company or personal,
+  excluding the edited one) is blocked with «Такая ссылка уже есть в
+  закладках.» — duplicates can no longer slip in through the form.
+
+### Changed
+
+- The toast floats above the sticky footer (was: covering the hint strip).
+- On short viewports (≤560px height: 200%-zoom, split view) the footer
+  trims padding and font size to keep more of the frame visible.
+- The demo config speaks one badge language: «Почта» points at
+  `ACCESS_ACCOUNT` instead of an inline «по логину» map.
+- The Learning card description no longer ends in a one-word straggler
+  ("growth." alone on the last line at common card widths).
+- The config header documents the ink/accent color decision (neutral focus
+  and hover; red reserved for danger and the primary button) so forks
+  inherit it.
+
+### Added
+
+- `urlExists()` guard + 6 new e2e scenarios (43 total: toast/footer
+  geometry, short viewport, error placement, duplicate URLs).
+
 ## 1.1.3 — 2026-11-28
 
 ### Fixed

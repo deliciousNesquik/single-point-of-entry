@@ -522,6 +522,21 @@
     });
   }
 
+  // Ссылка уже занята? company-карточки и личные (кроме редактируемой).
+  function urlExists(url, excludeId) {
+    var i;
+    var base = CONFIG.cards || [];
+    for (i = 0; i < base.length; i++) {
+      if (normalizeUrl(pick(base[i].url)) === url) return true;
+    }
+    var personal = readPersonal();
+    for (i = 0; i < personal.length; i++) {
+      if (personal[i].id === excludeId) continue;
+      if (normalizeUrl(personal[i].url) === url) return true;
+    }
+    return false;
+  }
+
   // Перемещение закладки с клавиатуры
 
   function personalIndex(list, id) {
@@ -854,11 +869,14 @@
       if (!title) { invalidInput = $("f-title"); message = t("error.title"); }
       else if (!urlRaw) { invalidInput = $("f-url"); message = t("error.urlEmpty"); }
       else if (!url || /\s/.test(urlRaw)) { invalidInput = $("f-url"); message = t("error.urlFormat"); }
+      else if (urlExists(url, editId)) { invalidInput = $("f-url"); message = t("error.duplicate"); }
       if (invalidInput) {
         invalidInput.setAttribute("aria-invalid", "true");
         invalidInput.setAttribute("aria-describedby", "form-error");
         error.textContent = message;
         error.hidden = false;
+        // сообщение сидит непосредственно под невалидным полем
+        invalidInput.closest("label").insertAdjacentElement("afterend", error);
         invalidInput.focus();
         return;
       }

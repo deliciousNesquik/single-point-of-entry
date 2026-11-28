@@ -684,7 +684,7 @@ body.is-dragging {
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 20px;
+  bottom: 56px;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
