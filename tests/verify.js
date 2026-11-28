@@ -1,0 +1,485 @@
+'use strict';
+/*
+ * Trusted-input e2e-проверка шаблона: настоящие события мыши и клавиатуры
+ * (Playwright), а не синтетика — синтетические PointerEvent не видят
+ * реальные клики браузера и пропускают целый класс багов.
+ *
+ * Запуск:  cd tests && npm i playwright-core && node verify.js ..
+ * Браузер: ищется Chrome/Chromium автоматически; можно указать
+ *          CHROME_PATH=/путь/к/браузеру. Приложению сборка не нужна.
+ *
+ * Покрывает: drag «потоком» (удержание → lift → placeholder → drop),
+ * подавление клика после drag, медленный тап (ссылка открывается),
+ * клавиатурное перемещение Alt+↑/↓ (фокус, live-регион, границы),
+ * фильтр блокирует reorder, Escape-откат, инертность карточек компании,
+ * draggable="false" на личных ссылках, undo правки без дубликатов,
+ * форк без карточек компании (подсказка хоткеев), битый конфиг (бейджи),
+ * рукописные id (числовой и с кавычкой).
+ */
+
+const { chromium } = require('playwright-core');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(process.argv[2] || '..');
+const PORT = 8177;
+const HOLD_MS = 450; // больше порога взведения (350 мс)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function findInPlaywrightCache() {
+  // Кэш playwright: берём любую установленную ревизию Chromium
+  // (новейшую), независимо от версии самой playwright-core.
+  const home = process.env.HOME || '';
+  const roots = [
+    home ? path.join(home, 'Library/Caches/ms-playwright') : null, // macOS
+    home ? path.join(home, '.cache/ms-playwright') : null,         // Linux
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'ms-playwright') : null, // Windows
+  ].filter(Boolean);
+  const binaryNames = ['chrome-headless-shell', 'Chromium', 'Google Chrome for Testing', 'chrome'];
+  for (let r = 0; r < roots.length; r++) {
+    let versions;
+    try { versions = fs.readdirSync(roots[r]); } catch (e) { continue; }
+    const chromiumDirs = versions.filter((d) => d.indexOf('chromium') === 0).sort().reverse();
+    for (let v = 0; v < chromiumDirs.length; v++) {
+      const stack = [path.join(roots[r], chromiumDirs[v])];
+      while (stack.length) {
+        const cur = stack.pop();
+        let entries;
+        try { entries = fs.readdirSync(cur); } catch (e) { continue; }
+        for (let i = 0; i < entries.length; i++) {
+          const full = path.join(cur, entries[i]);
+          let stat;
+          try { stat = fs.statSync(full); } catch (e) { continue; }
+          if (stat.isDirectory()) stack.push(full);
+          else if (binaryNames.indexOf(entries[i]) >= 0) return full;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function findChrome() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  ].filter(Boolean);
+  for (let i = 0; i < candidates.length; i++) {
+    try { if (fs.existsSync(candidates[i])) return candidates[i]; } catch (e) { /* ignore */ }
+  }
+  return findInPlaywrightCache();
+}
+
+const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k2', title: 'B', url: 'https://b.example.com/' }, { id: 'k3', title: 'C', url: 'https://c.example.com/' }];
+
+(async () => {
+  const server = http.createServer((req, res) => {
+    const fp = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]));
+    fs.readFile(fp, (e, d) => {
+      if (e) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, {
+        'Content-Type': fp.endsWith('.html') ? 'text/html' : fp.endsWith('.js') ? 'text/javascript' : fp.endsWith('.css') ? 'text/css' : 'application/octet-stream',
+        'Cache-Control': 'no-store',
+      });
+      res.end(d);
+    });
+  });
+  await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
+
+  const exe = findChrome();
+  const browser = await chromium.launch(exe ? { headless: true, executablePath: exe } : { headless: true });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1400 }, locale: 'en-US' });
+  // Внешние ссылки открываются в попапе — отдаём заглушку, чтобы попап закоммитился.
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ body: '<html><body>ok</body></html>', contentType: 'text/html' }));
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(3000);
+
+  const checks = [];
+  const check = (name, pass, detail) => checks.push({ name, pass, detail });
+
+  const seed = (list) => page.evaluate((l) => localStorage.setItem('spoe:personal-bookmarks', JSON.stringify(l)), list);
+  const load = async (configBody, expectCards) => {
+    if (configBody) {
+      await page.route('**/js/config.js', (r) => r.fulfill({ body: configBody, contentType: 'text/javascript' }));
+    } else {
+      await page.unroute('**/js/config.js');
+    }
+    await page.goto('http://127.0.0.1:' + 8177 + '/index.html?v=' + Math.random());
+    await page.waitForSelector('#personal-cards', { state: 'attached' });
+    if (expectCards !== false) await page.waitForSelector('#personal-cards .card');
+  };
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('spoe:personal-bookmarks')).map((x) => x.id));
+  const center = (sel) => page.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel);
+
+  // Разогрев: первый заход, посев, перезагрузка
+  await page.goto('http://127.0.0.1:' + 8177 + '/index.html');
+  await page.waitForSelector('#personal-cards', { state: 'attached' });
+  await seed(SEED3);
+  await load();
+
+  // --- 1. Drag «потоком»: удержание → перенос → drop → чистое состояние → клик жив
+  {
+    const themeBefore = await page.evaluate(() => document.documentElement.getAttribute('data-theme') || 'auto');
+    const k1 = await center('#personal-cards .card[data-id="k1"]');
+    const k3 = await center('#personal-cards .card[data-id="k3"]');
+    await page.mouse.move(k1.x, k1.y); await page.mouse.down(); await sleep(HOLD_MS);
+    const armed = await page.evaluate(() => !!document.querySelector('.drag-armed'));
+    await page.mouse.move(k3.x + 15, k3.y, { steps: 14 }); await sleep(50);
+    const started = await page.evaluate(() => !!document.querySelector('.dragging') && !!document.querySelector('.drop-slot'));
+    await page.mouse.up(); await sleep(200);
+    const order = await stored();
+    const clean = await page.evaluate(() => ({ slot: !!document.querySelector('.drop-slot'), dragging: !!document.querySelector('.dragging'), body: document.body.classList.contains('is-dragging') }));
+    await page.click('#theme-toggle'); await sleep(150);
+    const themeAfter = await page.evaluate(() => document.documentElement.getAttribute('data-theme') || 'auto');
+    check('drag: порядок после drop', JSON.stringify(order) === JSON.stringify(['k2', 'k3', 'k1']), JSON.stringify(order));
+    check('drag: armed → dragging+drop-slot', armed && started, 'armed=' + armed + ' started=' + started);
+    check('drag: состояние снято после drop', !clean.slot && !clean.dragging && !clean.body, JSON.stringify(clean));
+    check('drag: первый клик после drag работает', themeAfter !== themeBefore, 'theme ' + themeBefore + ' → ' + themeAfter);
+  }
+
+  // --- 2. Медленный тап: взведён-но-неподвижен = обычный клик, ссылка открывается
+  {
+    await seed(SEED3); await load();
+    const pagesBefore = ctx.pages().length;
+    const k1 = await center('#personal-cards .card[data-id="k1"]');
+    await page.mouse.move(k1.x, k1.y); await page.mouse.down(); await sleep(HOLD_MS + 100); await page.mouse.up(); await sleep(400);
+    const comp = await center('#cards .card');
+    await page.mouse.click(comp.x, comp.y); await sleep(400);
+    const popups = ctx.pages().length - pagesBefore;
+    const order = await stored();
+    check('медленный тап: порядок не изменился, клики открывают ссылки', popups >= 1 && order[0] === 'k1', 'popups=' + popups + ' order0=' + order[0]);
+  }
+
+  // --- 3. Клавиатура: Alt+↑/↓ с возвратом фокуса, live-регион, граница
+  {
+    await seed(SEED3); await load();
+    await page.focus('#personal-cards .card[data-id="k1"] .card-link');
+    await page.keyboard.press('Alt+ArrowDown'); await sleep(150);
+    const moved = await stored();
+    const focusOn = await page.evaluate(() => { const c = document.activeElement.closest('.card'); return c ? c.getAttribute('data-id') : document.activeElement.tagName; });
+    const live = await page.evaluate(() => document.getElementById('reorder-live').textContent);
+    check('клавиатура: Alt+↓ переставляет', JSON.stringify(moved) === JSON.stringify(['k2', 'k1', 'k3']), JSON.stringify(moved));
+    check('клавиатура: фокус возвращён, live-текст есть', focusOn === 'k1' && live.indexOf('A') >= 0, 'focus=' + focusOn + ' live="' + live + '"');
+    await page.focus('#personal-cards .card[data-id="k2"] .card-link');
+    await page.keyboard.press('Alt+ArrowUp'); await sleep(100);
+    const noop = await stored();
+    check('клавиатура: граница сверху — no-op', JSON.stringify(noop) === JSON.stringify(['k2', 'k1', 'k3']), JSON.stringify(noop));
+  }
+
+  // --- 4. Фильтр блокирует клавиатуру и drag; снятие фильтра возвращает
+  {
+    await page.fill('#search', 'a.example'); await sleep(100);
+    await page.focus('#personal-cards .card[data-id="k1"] .card-link');
+    await page.keyboard.press('Alt+ArrowDown'); await sleep(100);
+    const kbOrder = await stored();
+    const f = await center('#personal-cards .card[data-id="k1"]');
+    await page.mouse.move(f.x, f.y); await page.mouse.down(); await sleep(HOLD_MS);
+    const armed = await page.evaluate(() => !!document.querySelector('.drag-armed'));
+    await page.mouse.up(); await sleep(100);
+    await page.fill('#search', ''); await sleep(150);
+    const visible = await page.evaluate(() => document.querySelectorAll('#cards .card:not([hidden])').length);
+    // количество карточек компании берём из конфига — считаем до фильтра
+    const total = await page.evaluate(() => document.querySelectorAll('#cards .card').length);
+    check('фильтр: блокирует клавиатуру и drag', JSON.stringify(kbOrder) === JSON.stringify(['k2', 'k1', 'k3']) && !armed, 'order=' + JSON.stringify(kbOrder) + ' armed=' + armed);
+    check('фильтр: после снятия видны все карточки компании', visible === total, 'visible=' + visible + '/' + total);
+  }
+
+  // --- 5. Escape в середине drag откатывает
+  {
+    const k1 = await center('#personal-cards .card[data-id="k1"]');
+    await page.mouse.move(k1.x, k1.y); await page.mouse.down(); await sleep(HOLD_MS);
+    await page.mouse.move(k1.x + 40, k1.y + 10, { steps: 8 });
+    await page.keyboard.press('Escape'); await sleep(100);
+    await page.mouse.up(); await sleep(150);
+    const order = await stored();
+    const clean = await page.evaluate(() => ({ slot: !!document.querySelector('.drop-slot'), dragging: !!document.querySelector('.dragging') }));
+    check('Escape: порядок цел, состояние чисто', JSON.stringify(order) === JSON.stringify(['k2', 'k1', 'k3']) && !clean.slot && !clean.dragging, JSON.stringify({ order, clean }));
+  }
+
+  // --- 6. Карточки компании инертны к удержанию
+  {
+    const comp = await center('#cards .card');
+    await page.mouse.move(comp.x, comp.y); await page.mouse.down(); await sleep(HOLD_MS);
+    const armed = await page.evaluate(() => !!document.querySelector('.drag-armed, .dragging, .drop-slot'));
+    await page.mouse.up(); await sleep(100);
+    check('компания: удержание ничего не взводит', !armed, 'armed=' + armed);
+  }
+
+  // --- 7. Личные ссылки несут draggable="false" (iOS-фолбэк)
+  {
+    const ok = await page.evaluate(() => [...document.querySelectorAll('#personal-cards .card-link')].map((a) => a.getAttribute('draggable')).every((v) => v === 'false'));
+    check('iOS-фолбэк: draggable=false на личных ссылках', ok);
+  }
+
+  // --- 8. Правка → «Отменить» не дублирует закладку
+  {
+    await seed(SEED3); await load();
+    await page.evaluate(() => document.querySelector('#personal-cards .card[data-id="k2"] .card-edit').click());
+    await page.fill('#f-title', 'B2-edited');
+    await page.click('#card-dialog-submit'); await sleep(150);
+    await page.click('#toast-undo'); await sleep(150);
+    const titles = await page.evaluate(() => JSON.parse(localStorage.getItem('spoe:personal-bookmarks')).map((x) => x.title));
+    const unique = await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('spoe:personal-bookmarks')); return new Set(l.map((x) => x.id)).size === l.length; });
+    check('undo правки: без дубликатов, значение вернулось', unique && titles.join(',') === 'A,B,C', JSON.stringify(titles));
+  }
+
+  // --- 9. Форк без карточек компании: подсказка хоткеев живёт
+  {
+    await page.evaluate(() => localStorage.setItem('spoe:personal-bookmarks', JSON.stringify([{ id: 'k1', title: 'A', url: 'https://a.example.com/' }])));
+    await load('window.SPOE_CONFIG = { name: "T", cards: [] };');
+    const r = await page.evaluate(() => ({ badge: (document.querySelector('#personal-cards .card-key') || {}).textContent || null, hint: !document.getElementById('footer-hotkeys').hidden }));
+    check('форк без компаний: бейдж «1» и подсказка видны', r.badge === '1' && r.hint, JSON.stringify(r));
+  }
+
+  // --- 10. Битый конфиг: error-<p> не сдвигает личные бейджи
+  {
+    await seed(SEED3);
+    await load('window.SPOE_CONFIG = "broken";');
+    const r = await page.evaluate(() => ({ err: !!document.querySelector('#cards > p'), badge: (document.querySelector('#personal-cards .card-key') || {}).textContent || null }));
+    check('битый конфиг: первый личный бейдж — «1»', r.err && r.badge === '1', JSON.stringify(r));
+  }
+
+  // --- 11. Рукописный импорт: числовой id — drag безопасный no-op
+  {
+    await page.unroute('**/js/config.js');
+    await page.evaluate(() => localStorage.setItem('spoe:personal-bookmarks', JSON.stringify([{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 42, title: 'N', url: 'https://n.example.com/' }, { id: 'k3', title: 'C', url: 'https://c.example.com/' }])));
+    await load();
+    const n = await center('#personal-cards .card[data-id="42"]');
+    const k1 = await center('#personal-cards .card[data-id="k1"]');
+    await page.mouse.move(n.x, n.y); await page.mouse.down(); await sleep(HOLD_MS);
+    await page.mouse.move(k1.x - 15, k1.y, { steps: 10 }); await page.mouse.up(); await sleep(200);
+    const order = await stored();
+    check('числовой id: drag — no-op без порчи порядка', JSON.stringify(order) === JSON.stringify(['k1', 42, 'k3']), JSON.stringify(order));
+  }
+
+  // --- 12. Рукописный импорт: id с кавычкой — фокус и live-регион живы
+  {
+    await page.evaluate(() => localStorage.setItem('spoe:personal-bookmarks', JSON.stringify([{ id: 'k"1', title: 'A', url: 'https://a.example.com/' }, { id: 'k2', title: 'B', url: 'https://b.example.com/' }])));
+    await load();
+    await page.evaluate(() => { const cards = document.querySelectorAll('#personal-cards .card'); for (let i = 0; i < cards.length; i++) { if (cards[i].getAttribute('data-id') === 'k"1') { cards[i].querySelector('.card-link').focus(); break; } } });
+    await page.keyboard.press('Alt+ArrowDown'); await sleep(150);
+    const r = await page.evaluate(() => ({ focus: document.activeElement.tagName + (document.activeElement.closest('.card') ? ':' + document.activeElement.closest('.card').getAttribute('data-id') : ''), live: document.getElementById('reorder-live').textContent }));
+    check('id с кавычкой: фокус и live-регион работают', r.focus === 'A:k"1' && r.live.indexOf('A') >= 0, JSON.stringify(r));
+  }
+
+  // --- 13. M1: мышь без нажатой кнопки в середине drag — отмена, призрак не липнет
+  {
+    await seed(SEED3); await load();
+    const k1 = await center('#personal-cards .card[data-id="k1"]');
+    await page.mouse.move(k1.x, k1.y); await page.mouse.down(); await sleep(HOLD_MS);
+    await page.mouse.move(k1.x + 40, k1.y + 10, { steps: 6 });
+    const started = await page.evaluate(() => !!document.querySelector('.dragging'));
+    // потерянный pointerup: движение мыши с отпущенной кнопкой
+    await page.evaluate(() => { const el = document.querySelector('.dragging'); if (!el) return; const r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, isPrimary: true, pointerType: 'mouse', buttons: 0, clientX: r.left + 10, clientY: r.top + 10 })); });
+    await sleep(150);
+    const still = await page.evaluate(() => !!document.querySelector('.dragging'));
+    const order = await stored();
+    check('M1: mousemove с buttons=0 отменяет drag', started && !still && JSON.stringify(order) === JSON.stringify(['k1', 'k2', 'k3']), 'started=' + started + ' still=' + still + ' order=' + JSON.stringify(order));
+  }
+
+  // --- 14. M2: Ctrl+click (macOS = правый клик) не взводит drag
+  {
+    await seed(SEED3); await load();
+    const k1 = await center('#personal-cards .card[data-id="k1"]');
+    await page.keyboard.down('Control');
+    await page.mouse.move(k1.x, k1.y); await page.mouse.down(); await sleep(HOLD_MS);
+    const armed = await page.evaluate(() => !!document.querySelector('.drag-armed, .dragging'));
+    await page.mouse.up(); await page.keyboard.up('Control'); await sleep(150);
+    const order = await stored();
+    check('M2: Ctrl+удержание не взводит drag', !armed && JSON.stringify(order) === JSON.stringify(['k1', 'k2', 'k3']), 'armed=' + armed);
+  }
+
+  // --- 15. M8: слот посадки различим — цвет границы = --muted, не --line
+  {
+    const r = await page.evaluate(() => { const probe = document.createElement('div'); probe.style.borderTopColor = 'var(--muted)'; document.body.appendChild(probe); const muted = getComputedStyle(probe).borderTopColor; probe.remove(); const d = document.createElement('div'); d.className = 'drop-slot'; document.body.appendChild(d); const border = getComputedStyle(d).borderTopColor; d.remove(); return { border, muted }; });
+    check('M8: слот посадки окрашен --muted (видим)', r.border === r.muted, JSON.stringify(r));
+  }
+
+  // --- 16. M9: после drop фокус на перетащенной закладке, а не в <body>
+  {
+    await seed(SEED3); await load();
+    const k1 = await center('#personal-cards .card[data-id="k1"]');
+    const k3 = await center('#personal-cards .card[data-id="k3"]');
+    await page.mouse.move(k1.x, k1.y); await page.mouse.down(); await sleep(HOLD_MS);
+    await page.mouse.move(k3.x + 15, k3.y, { steps: 12 }); await page.mouse.up(); await sleep(200);
+    const focusOn = await page.evaluate(() => { const c = document.activeElement.closest('.card'); return c ? c.getAttribute('data-id') : document.activeElement.tagName; });
+    check('M9: после drop фокус на перемещённой закладке', focusOn === 'k1', 'focus=' + focusOn);
+  }
+
+  // --- 17. M10: подсказка в футере не рекламирует клавиатуру вслепую
+  {
+    const r = await page.evaluate(() => ({
+      dragHint: document.getElementById('footer-reorder').textContent,
+      kbSpan: document.getElementById('footer-reorder-kb') ? document.getElementById('footer-reorder-kb').textContent : null
+    }));
+    check('M10: drag-подсказка без Alt, клавиатурная — отдельным спаном', r.dragHint.indexOf('Alt') < 0 && r.kbSpan && r.kbSpan.indexOf('Alt') >= 0, JSON.stringify(r));
+  }
+
+  // --- 18. Футер виден без прокрутки: «Powered by» и подсказки в кадре
+  // (вьюпорт ноутбучной высоты — на 1400px всё влезает и без фикса)
+  {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const r = await page.evaluate(() => { const f = document.querySelector('.footer').getBoundingClientRect(); const n = document.getElementById('footer-note'); const nr = n.getBoundingClientRect(); return { footerTop: Math.round(f.top), footerBottom: Math.round(f.bottom), vh: window.innerHeight, noteVisible: nr.top >= 0 && nr.bottom <= window.innerHeight && nr.height > 0 }; });
+    check('футер: виден без прокрутки, «Powered by» в кадре', r.footerTop < r.vh && r.footerBottom <= r.vh + 1 && r.noteVisible, JSON.stringify(r));
+  }
+
+
+  // --- 19. Поиск в топбаре: область «всё», живой счётчик найденного
+  {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await seed(SEED3); await load();
+    const r = await page.evaluate(() => ({
+      inTopbar: !!document.getElementById('search').closest('header'),
+      placeholder: document.getElementById('search').placeholder,
+      brandTruncated: (() => { const b = document.querySelector('.brand-name'); return b ? b.scrollWidth > b.clientWidth + 1 : false; })()
+    }));
+    await page.fill('#search', 'a.example'); await sleep(120);
+    const count = await page.evaluate(() => { const c = document.getElementById('search-count'); return { hidden: c ? c.hidden : null, text: c ? c.textContent : null }; });
+    await page.fill('#search', ''); await sleep(120);
+    const countHiddenAfter = await page.evaluate(() => { const c = document.getElementById('search-count'); return c ? c.hidden : null; });
+    check('поиск: в топбаре, «по всем», счётчик живой', r.inTopbar && /всем|all/i.test(r.placeholder) && !r.brandTruncated && count.hidden === false && count.text.length > 0 && countHiddenAfter === true, JSON.stringify({ r, count, countHiddenAfter }));
+  }
+
+  // --- 20. Подсказки футера не протухают: удаление последней закладки прячет drag-подсказку
+  {
+    await seed([{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k2', title: 'B', url: 'https://b.example.com/' }]); await load();
+    await page.click('#personal-cards .card[data-id="k1"] .card-del'); await sleep(150);
+    const hintAfterFirst = await page.evaluate(() => !document.getElementById('footer-reorder').hidden);
+    await page.click('#personal-cards .card[data-id="k2"] .card-del'); await sleep(150);
+    const hintAfterLast = await page.evaluate(() => !document.getElementById('footer-reorder').hidden);
+    check('подсказки: удалил последнюю — drag-подсказка скрылась', hintAfterFirst === true && hintAfterLast === false, 'afterFirst=' + hintAfterFirst + ' afterLast=' + hintAfterLast);
+  }
+
+  // --- 21. Удаление: фокус на «Отменить», undo возвращает закладку и фокус
+  {
+    await seed([{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k2', title: 'B', url: 'https://b.example.com/' }]); await load();
+    await page.click('#personal-cards .card[data-id="k2"] .card-del'); await sleep(120);
+    const r1 = await page.evaluate(() => ({ focus: document.activeElement.id || document.activeElement.tagName, toast: document.getElementById('toast-msg').textContent }));
+    await page.click('#toast-undo'); await sleep(150);
+    const r2 = await page.evaluate(() => ({ stored: JSON.parse(localStorage.getItem('spoe:personal-bookmarks')).map((x) => x.id), focus: (() => { const c = document.activeElement.closest('.card'); return c ? c.getAttribute('data-id') : document.activeElement.tagName; })() }));
+    check('удаление: фокус на «Отменить» (~9 с в тексте), undo вернул закладку и фокус', r1.focus === 'toast-undo' && r1.toast.indexOf('9') >= 0 && JSON.stringify(r2.stored) === JSON.stringify(['k1', 'k2']) && r2.focus === 'k2', JSON.stringify({ r1, r2 }));
+  }
+
+  // --- 22. Битое хранилище: громкая ошибка, запись не затирает данные
+  {
+    await page.evaluate(() => localStorage.setItem('spoe:personal-bookmarks', '{broken json'));
+    await load(null, false);
+    const err = await page.evaluate(() => ({ text: document.getElementById('personal-empty').textContent, visible: !document.getElementById('personal-empty').hidden }));
+    await page.click('#add-card-btn');
+    await page.fill('#f-title', 'Test');
+    await page.fill('#f-url', 'https://t.example.com/');
+    await page.click('#card-dialog-submit'); await sleep(200);
+    const raw = await page.evaluate(() => localStorage.getItem('spoe:personal-bookmarks'));
+    check('битое хранилище: ошибка видна, запись не затирает данные', err.visible && /Хранилище|storage/i.test(err.text) && raw === '{broken json', JSON.stringify({ err, raw }));
+  }
+
+  // --- 23. Телефон 390×844: футер одной строкой, подписи кнопок видны
+  {
+    await seed(SEED3);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await load();
+    const r = await page.evaluate(() => { const f = document.querySelector('.footer').getBoundingClientRect(); return { h: Math.round(f.height), reorderHidden: getComputedStyle(document.getElementById('footer-reorder')).display === 'none', labelVisible: (() => { const l = document.querySelector('#export-btn .btn-label'); return !!l && getComputedStyle(l).display !== 'none'; })() }; });
+    check('мобилка: футер ≤ 44px, подписи Экспорт/Импорт видны', r.h <= 44 && r.reorderHidden && r.labelVisible, JSON.stringify(r));
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
+
+
+  // --- 24. Форма: ошибка называет поле, aria-invalid, фокус на первом невалидном
+  {
+    try {    await page.click('#add-card-btn');
+    await page.click('#card-dialog-submit'); await sleep(120);
+    const e1 = await page.evaluate(() => ({ invalid: document.getElementById('f-title').getAttribute('aria-invalid'), focus: document.activeElement.id, err: document.getElementById('form-error').textContent, describedby: document.getElementById('f-title').getAttribute('aria-describedby') }));
+    await page.fill('#f-title', 'Тестовая');
+    await page.click('#card-dialog-submit'); await sleep(120);
+    const e2 = await page.evaluate(() => ({ invalid: document.getElementById('f-url').getAttribute('aria-invalid'), focus: document.activeElement.id, err: document.getElementById('form-error').textContent, open: document.getElementById('card-dialog').open }));
+    await page.fill('#f-url', 'abc def!!');
+    await page.click('#card-dialog-submit'); await sleep(120);
+    const e3 = await page.evaluate(() => ({ invalid: document.getElementById('f-url').getAttribute('aria-invalid'), focus: document.activeElement.id, err: document.getElementById('form-error').textContent, open: document.getElementById('card-dialog').open }));
+    // финальный шаг — на свежей странице, чтобы не зависеть от состояния диалога
+    await load();
+    await page.click('#add-card-btn');
+    await page.fill('#f-title', 'Тестовая');
+    await page.fill('#f-url', 'https://ok.example.com/');
+    await page.click('#card-dialog-submit'); await sleep(150);
+    const closed = await page.evaluate(() => !document.getElementById('card-dialog').open);
+          check('форма: ошибка называет поле, aria-invalid + фокус на невалидном', e1.invalid === 'true' && e1.focus === 'f-title' && e1.err === 'Enter a title.' && e1.describedby === 'form-error' && e2.invalid === 'true' && e2.focus === 'f-url' && e2.err === 'Enter a URL.' && e2.open === true && /valid URL/i.test(e3.err) && e3.open === true && closed, JSON.stringify({ e1, e2, e3, closed }));
+    } catch (e) {
+      check('форма: ошибка называет поле, aria-invalid + фокус на невалидном', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 25. Кнопка очистки поиска рядом со счётчиком
+  {
+    try {    await page.fill('#search', 'по'); await sleep(120);
+    const visible = await page.evaluate(() => { const b = document.getElementById('search-clear'); return b ? !b.hidden : null; });
+    await page.click('#search-clear'); await sleep(120);
+    const r = await page.evaluate(() => ({ q: document.getElementById('search').value, countHidden: document.getElementById('search-count').hidden, focus: document.activeElement.id }));
+          check('поиск: «Сбросить» очищает и возвращает фокус в поле', visible === true && r.q === '' && r.countHidden === true && r.focus === 'search', JSON.stringify({ visible, r }));
+    } catch (e) {
+      check('поиск: «Сбросить» очищает и возвращает фокус в поле', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 26. Личная секция при пустом списке под фильтром: эхо вместо стоячего текста
+  {
+    try {
+      await page.evaluate(() => localStorage.setItem('spoe:personal-bookmarks', '[]'));
+      await page.goto('http://127.0.0.1:' + 8177 + '/index.html?v=' + Math.random()); await page.waitForSelector('#personal-cards', { state: 'attached' });
+      await page.fill('#search', 'почта'); await sleep(120);
+      const r = await page.evaluate(() => ({ standing: !document.getElementById('personal-empty').hidden, echoVisible: !document.getElementById('personal-filter-empty').hidden, echo: document.getElementById('personal-filter-empty').textContent }));
+      check('пустая личная секция под фильтром: эхо запроса, стоячий текст скрыт', !r.standing && r.echoVisible && /почта/i.test(r.echo), JSON.stringify(r));
+      await page.fill('#search', ''); await sleep(120);
+    } catch (e) {
+      check('пустая личная секция под фильтром: эхо запроса, стоячий текст скрыт', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 27. Удаление под активным фильтром: несоответствующие карточки остаются скрытыми
+  {
+    try {    await seed([{ id: 'k1', title: 'Alpha', url: 'https://a.example.com/' }, { id: 'k2', title: 'Beta', url: 'https://b.example.com/' }]); await load();
+    await page.fill('#search', 'alpha'); await sleep(120);
+    const before = await page.evaluate(() => ({ k1: !document.querySelector('#personal-cards .card[data-id="k1"]').hidden, k2: !document.querySelector('#personal-cards .card[data-id="k2"]').hidden }));
+    await page.click('#personal-cards .card[data-id="k1"] .card-del'); await sleep(150);
+    const after = await page.evaluate(() => ({ k2: !document.querySelector('#personal-cards .card[data-id="k2"]').hidden, echoVisible: !document.getElementById('personal-filter-empty').hidden }));
+          check('удаление под фильтром: оставшиеся несоответствия остаются скрыты, эхо видно', before.k1 && !before.k2 && !after.k2 && after.echoVisible, JSON.stringify({ before, after }));
+    } catch (e) {
+      check('удаление под фильтром: оставшиеся несоответствия остаются скрыты, эхо видно', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 28. Типографика: заголовок карточки ≥1.25 к описанию; на таче бейджей хоткеев нет
+  {
+    try {
+      const ratio = await page.evaluate(() => { const t = parseFloat(getComputedStyle(document.querySelector('.card-title')).fontSize); const d = parseFloat(getComputedStyle(document.querySelector('.card-desc')).fontSize); return Math.round((t / d) * 100) / 100; });
+      check('типографика: заголовок ≥1.25× описания', ratio >= 1.25, 'ratio=' + ratio);
+      const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+      const tp = await touch.newPage();
+      await tp.goto('http://127.0.0.1:' + 8177 + '/index.html'); await tp.waitForSelector('#personal-cards', { state: 'attached' });
+      await tp.evaluate(() => localStorage.setItem('spoe:personal-bookmarks', JSON.stringify([{ id: 'k1', title: 'A', url: 'https://a.example.com/' }])));
+      await tp.reload(); await tp.waitForSelector('#personal-cards .card');
+      const coarse = await tp.evaluate(() => matchMedia('(pointer: coarse)').matches);
+      const badgeVisible = await tp.evaluate(() => { const b = document.querySelector('#personal-cards .card-key'); return b ? getComputedStyle(b).display !== 'none' : false; });
+      check('тач: бейджи хоткеев скрыты (coarse)', coarse === true && !badgeVisible, 'coarse=' + coarse + ' badgeVisible=' + badgeVisible);
+      await touch.close();
+    } catch (e) {
+      check('тач: бейджи хоткеев скрыты (coarse)', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+
+  await browser.close();
+  server.close();
+
+  let failed = 0;
+  for (let i = 0; i < checks.length; i++) {
+    if (!checks[i].pass) failed++;
+    console.log((checks[i].pass ? 'PASS' : 'FAIL') + '  ' + checks[i].name + (checks[i].pass ? '' : '  ← ' + checks[i].detail));
+  }
+  console.log('\n' + (checks.length - failed) + '/' + checks.length + ' проверок пройдено');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error('SUITE FAIL:', e); process.exit(1); });

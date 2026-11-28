@@ -1,0 +1,20 @@
+name: verify
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install playwright-core
+        working-directory: tests
+        run: npm install playwright-core --no-fund --no-audit
+      - name: Run trusted-input suite
+        working-directory: tests
+        run: node verify.js ..
