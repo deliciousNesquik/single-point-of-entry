@@ -572,6 +572,30 @@ body.is-dragging {
   font-size: 12.5px;
 }
 
+/* Одноразовая подсказка про расстановку закладок */
+
+.teach {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  justify-content: space-between;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.teach[hidden] { display: none; }
+
+.teach .btn {
+  flex: none;
+  padding: 5px 12px;
+  font-size: 12.5px;
+}
+
 .footer {
   position: sticky;
   bottom: 0;
@@ -758,7 +782,7 @@ body.is-dragging {
 }
 
 @media (hover: none) {
-  #footer-hotkeys, #footer-reorder-kb { display: none; }
+  #teach-reorder-kb { display: none; }
 }
 
 @media (max-width: 560px) {
@@ -782,5 +806,4 @@ body.is-dragging {
   .section-actions .btn-label { display: inline; }
   .section-actions .btn { padding: 7px 10px; }
   .footer { font-size: 10.5px; padding: 6px 12px; gap: 4px 10px; }
-  #footer-reorder, #footer-hotkeys, #footer-reorder-kb { display: none; }
 }

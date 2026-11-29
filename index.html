@@ -75,6 +75,12 @@
           </button>
         </div>
       </div>
+      <!-- одноразовая подсказка про расстановку: до сетки, рядом с тем, что объясняет -->
+      <div class="teach" id="teach-reorder" hidden>
+        <span id="teach-reorder-msg"></span>
+        <span id="teach-reorder-kb"></span>
+        <button class="btn" id="teach-reorder-ok" type="button" data-i18n="teach.ok">Понятно</button>
+      </div>
       <div class="grid" id="personal-cards"></div>
       <p class="empty" id="personal-filter-empty" hidden></p>
       <p class="empty" id="personal-empty" data-i18n="personal.empty">Здесь появятся ваши личные закладки. Они хранятся только в этом браузере и никуда не отправляются.</p>
@@ -83,9 +89,6 @@
 
   <footer class="footer">
     <span id="footer-support"></span>
-    <span id="footer-hotkeys"></span>
-    <span id="footer-reorder"></span>
-    <span id="footer-reorder-kb"></span>
     <span id="footer-note"></span>
   </footer>
 

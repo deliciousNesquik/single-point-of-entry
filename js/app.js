@@ -17,6 +17,7 @@
   var STORE = {
     theme: "spoe:theme",
     cards: "spoe:personal-bookmarks",
+    teach: "spoe:teach-reorder",
   };
 
   var storageBroken = false;
@@ -379,8 +380,7 @@
       emptyEl.hidden = list.length > 0;
     }
 
-    renderHotkeyHint();
-    renderReorderHint();
+    maybeTeachReorder();
     applyFilter();
   }
 
@@ -463,27 +463,32 @@
     renderPersonal();
   }
 
-  function renderHotkeyHint() {
-    var hint = $("footer-hotkeys");
-    if (!hint) return;
-    var has = false;
-    for (var key in hotkeyMap) { has = true; break; }
-    hint.textContent = has ? t("footer.hotkeys") : "";
-    hint.hidden = !has;
+  // Одноразовая подсказка про расстановку: показываем, пока личные закладки есть,
+  // а «Понятно» ещё не нажимали. При сломанном хранилище молчим — там и так громкая ошибка.
+
+  function teachDismissed() {
+    try { return localStorage.getItem(STORE.teach) === "done"; } catch (e) { return true; }
   }
 
-  function renderReorderHint() {
-    var dragHint = $("footer-reorder");
-    var kbHint = $("footer-reorder-kb");
-    var has = readPersonal().length > 0;
-    if (dragHint) {
-      dragHint.textContent = has ? t("footer.reorder") : "";
-      dragHint.hidden = !has;
+  function maybeTeachReorder() {
+    var box = $("teach-reorder");
+    if (!box) return;
+    var has = !teachDismissed() && readPersonal().length > 0;
+    if (has) {
+      $("teach-reorder-msg").textContent = t("teach.reorder");
+      $("teach-reorder-kb").textContent = t("teach.reorderKb");
     }
-    if (kbHint) {
-      kbHint.textContent = has ? t("footer.reorderKb") : "";
-      kbHint.hidden = !has;
-    }
+    box.hidden = !has;
+  }
+
+  function initTeach() {
+    var ok = $("teach-reorder-ok");
+    if (!ok) return;
+    ok.addEventListener("click", function () {
+      try { localStorage.setItem(STORE.teach, "done"); } catch (e) {}
+      var box = $("teach-reorder");
+      if (box) box.hidden = true;
+    });
   }
 
   // Поиск
@@ -1032,6 +1037,7 @@
     initToast();
     initHotkeys();
     initSearch();
+    initTeach();
     initKeyboardReorder();
     initDrag();
     render();

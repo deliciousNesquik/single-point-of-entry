@@ -233,8 +233,8 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
   {
     await page.evaluate(() => localStorage.setItem('spoe:personal-bookmarks', JSON.stringify([{ id: 'k1', title: 'A', url: 'https://a.example.com/' }])));
     await load('window.SPOE_CONFIG = { name: "T", cards: [] };');
-    const r = await page.evaluate(() => ({ badge: (document.querySelector('#personal-cards .card-key') || {}).textContent || null, hint: !document.getElementById('footer-hotkeys').hidden }));
-    check('форк без компаний: бейдж «1» и подсказка видны', r.badge === '1' && r.hint, JSON.stringify(r));
+    const r = await page.evaluate(() => ({ badge: (document.querySelector('#personal-cards .card-key') || {}).textContent || null, teach: !document.getElementById('teach-reorder').hidden }));
+    check('форк без компаний: бейдж «1» и teach-подсказка видны', r.badge === '1' && r.teach, JSON.stringify(r));
   }
 
   // --- 10. Битый конфиг: error-<p> не сдвигает личные бейджи
@@ -312,13 +312,17 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
     check('M9: после drop фокус на перемещённой закладке', focusOn === 'k1', 'focus=' + focusOn);
   }
 
-  // --- 17. M10: подсказка в футере не рекламирует клавиатуру вслепую
+  // --- 17. Teach: drag-часть без Alt, клавиатурная отдельно, «Понятно» прячет и ставит флаг
   {
-    const r = await page.evaluate(() => ({
-      dragHint: document.getElementById('footer-reorder').textContent,
-      kbSpan: document.getElementById('footer-reorder-kb') ? document.getElementById('footer-reorder-kb').textContent : null
-    }));
-    check('M10: drag-подсказка без Alt, клавиатурная — отдельным спаном', r.dragHint.indexOf('Alt') < 0 && r.kbSpan && r.kbSpan.indexOf('Alt') >= 0, JSON.stringify(r));
+    try {
+      await seed(SEED3); await load();
+      const r1 = await page.evaluate(() => ({ visible: !document.getElementById('teach-reorder').hidden, msg: document.getElementById('teach-reorder-msg').textContent, kb: document.getElementById('teach-reorder-kb').textContent }));
+      await page.click('#teach-reorder-ok'); await sleep(120);
+      const r2 = await page.evaluate(() => ({ hidden: document.getElementById('teach-reorder').hidden, flag: localStorage.getItem('spoe:teach-reorder') }));
+      check('teach: drag-часть без Alt, клавиатурная отдельно, «Понятно» прячет и ставит флаг', r1.visible && r1.msg.indexOf('Alt') < 0 && r1.msg.indexOf('drag') >= 0 && r1.kb.indexOf('Alt') >= 0 && r2.hidden && r2.flag === 'done', JSON.stringify({ r1, r2 }));
+    } catch (e) {
+      check('teach: drag-часть без Alt, клавиатурная отдельно, «Понятно» прячет и ставит флаг', false, 'error: ' + String(e).slice(0, 140));
+    }
   }
 
   // --- 18. Футер виден без прокрутки: «Powered by» и подсказки в кадре
@@ -346,14 +350,17 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
     check('поиск: в топбаре, «по всем», счётчик живой', r.inTopbar && /всем|all/i.test(r.placeholder) && !r.brandTruncated && count.hidden === false && count.text.length > 0 && countHiddenAfter === true, JSON.stringify({ r, count, countHiddenAfter }));
   }
 
-  // --- 20. Подсказки футера не протухают: удаление последней закладки прячет drag-подсказку
+  // --- 20. Teach-флаг переживает перезагрузку; без закладок подсказки нет
   {
-    await seed([{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k2', title: 'B', url: 'https://b.example.com/' }]); await load();
-    await page.click('#personal-cards .card[data-id="k1"] .card-del'); await sleep(150);
-    const hintAfterFirst = await page.evaluate(() => !document.getElementById('footer-reorder').hidden);
-    await page.click('#personal-cards .card[data-id="k2"] .card-del'); await sleep(150);
-    const hintAfterLast = await page.evaluate(() => !document.getElementById('footer-reorder').hidden);
-    check('подсказки: удалил последнюю — drag-подсказка скрылась', hintAfterFirst === true && hintAfterLast === false, 'afterFirst=' + hintAfterFirst + ' afterLast=' + hintAfterLast);
+    try {
+      await seed([]); await load(null, false);
+      const emptyHidden = await page.evaluate(() => document.getElementById('teach-reorder').hidden);
+      await seed([{ id: 'k1', title: 'A', url: 'https://a.example.com/' }]); await load();
+      const afterFlag = await page.evaluate(() => document.getElementById('teach-reorder').hidden);
+      check('teach: без закладок скрыта, с флагом не возвращается после перезагрузки', emptyHidden && afterFlag, JSON.stringify({ emptyHidden, afterFlag }));
+    } catch (e) {
+      check('teach: без закладок скрыта, с флагом не возвращается после перезагрузки', false, 'error: ' + String(e).slice(0, 140));
+    }
   }
 
   // --- 21. Удаление: фокус на «Отменить», undo возвращает закладку и фокус
@@ -384,8 +391,8 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
     await seed(SEED3);
     await page.setViewportSize({ width: 390, height: 844 });
     await load();
-    const r = await page.evaluate(() => { const f = document.querySelector('.footer').getBoundingClientRect(); return { h: Math.round(f.height), reorderHidden: getComputedStyle(document.getElementById('footer-reorder')).display === 'none', labelVisible: (() => { const l = document.querySelector('#export-btn .btn-label'); return !!l && getComputedStyle(l).display !== 'none'; })() }; });
-    check('мобилка: футер ≤ 44px, подписи Экспорт/Импорт видны', r.h <= 44 && r.reorderHidden && r.labelVisible, JSON.stringify(r));
+    const r = await page.evaluate(() => { const f = document.querySelector('.footer').getBoundingClientRect(); const hints = ['footer-hotkeys', 'footer-reorder', 'footer-reorder-kb'].map((id) => document.getElementById(id)); return { h: Math.round(f.height), hintsGone: hints.every((x) => x === null), labelVisible: (() => { const l = document.querySelector('#export-btn .btn-label'); return !!l && getComputedStyle(l).display !== 'none'; })() }; });
+    check('мобилка: футер ≤ 44px и без подсказок, подписи Экспорт/Импорт видны', r.h <= 44 && r.hintsGone && r.labelVisible, JSON.stringify(r));
     await page.setViewportSize({ width: 1280, height: 800 });
   }
 
