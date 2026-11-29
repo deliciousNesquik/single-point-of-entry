@@ -692,6 +692,46 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
     }
   }
 
+  // --- 50. «/» и Ctrl+K фокусируют поиск, ввод «/» в поле не перехватывается
+  {
+    try {
+      await load();
+      await page.evaluate(() => document.body.focus());
+      await page.keyboard.press('/'); await sleep(100);
+      const f1 = await page.evaluate(() => document.activeElement.id);
+      await page.keyboard.press('Escape'); await sleep(80);
+      await page.evaluate(() => document.body.focus());
+      await page.keyboard.press('Control+k'); await sleep(100);
+      const f2 = await page.evaluate(() => document.activeElement.id);
+      await page.keyboard.press('/'); await sleep(80);
+      const q = await page.evaluate(() => document.getElementById('search').value);
+      check('хоткеи поиска: «/» и Ctrl+K фокусируют поле, «/» в поле печатается', f1 === 'search' && f2 === 'search' && q === '/', JSON.stringify({ f1, f2, q }));
+      await page.click('#search-clear'); await sleep(80);
+    } catch (e) {
+      check('хоткеи поиска: «/» и Ctrl+K фокусируют поле, «/» в поле печатается', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 51. Тема: svg-иконки sun/moon следуют за data-theme
+  {
+    try {
+      const r = await page.evaluate(() => { const moon = document.querySelector('.theme-icon-moon'); const sun = document.querySelector('.theme-icon-sun'); document.documentElement.setAttribute('data-theme', 'light'); const moonL = getComputedStyle(moon).display, sunL = getComputedStyle(sun).display; document.documentElement.setAttribute('data-theme', 'dark'); const moonD = getComputedStyle(moon).display, sunD = getComputedStyle(sun).display; document.documentElement.setAttribute('data-theme', 'light'); return { moonL, sunL, moonD, sunD }; });
+      check('тема: svg-иконки — луна в светлой, солнце в тёмной', r.moonL !== 'none' && r.sunL === 'none' && r.moonD === 'none' && r.sunD !== 'none', JSON.stringify(r));
+    } catch (e) {
+      check('тема: svg-иконки — луна в светлой, солнце в тёмной', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 52. Поиск: нативный webkit-cancel ✕ скрыт, остаётся только «Сбросить»
+  {
+    try {
+      const r = await page.evaluate(() => { const st = getComputedStyle(document.getElementById('search'), '::-webkit-search-cancel-button'); const computed = st.webkitAppearance || st.appearance; let ruleShipped = false; for (const sheet of document.styleSheets) { try { for (const rule of sheet.cssRules) { if (rule.selectorText && rule.selectorText.indexOf('search-cancel-button') >= 0 && rule.style && (rule.style.webkitAppearance === 'none' || rule.style.appearance === 'none')) ruleShipped = true; } } catch (e) {} } return { computed, ruleShipped }; });
+      check('поиск: нативный webkit-cancel скрыт (appearance none)', r.computed === 'none' || (r.computed !== 'block' && r.ruleShipped), JSON.stringify(r));
+    } catch (e) {
+      check('поиск: нативный webkit-cancel скрыт (appearance none)', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
   await browser.close();
   server.close();
 

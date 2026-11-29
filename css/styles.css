@@ -155,6 +155,26 @@ body {
 
 .icon-btn:hover { border-color: var(--ink-2); }
 
+.icon-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Светлая тема предлагает уйти в тёмную (луна), тёмная — вернуться (солнце).
+   Специфичность .icon-btn .theme-icon-* перекривает display:block из .icon-btn svg. */
+
+.icon-btn .theme-icon-sun { display: none; }
+
+html[data-theme="dark"] .icon-btn .theme-icon-sun { display: block; }
+html[data-theme="dark"] .icon-btn .theme-icon-moon { display: none; }
+
 .icon-btn-lang {
   font-size: 13px;
   font-weight: 700;
@@ -459,10 +479,6 @@ body.is-dragging {
   user-select: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .card.drag-armed { transition: none; }
-}
-
 .search {
   flex: 0 1 220px;
   min-width: 150px;
@@ -488,7 +504,6 @@ body.is-dragging {
   border: none;
   background: none;
   color: var(--muted);
-  font-size: 12px;
   font: inherit;
   font-size: 12px;
   padding: 6px 10px;
@@ -506,7 +521,14 @@ body.is-dragging {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 12%, transparent);
 }
 
+/* Нативный ✕ webkit прячем: очистка — только честная кнопка «Сбросить» */
+
 .search::placeholder { color: var(--muted); }
+
+.search::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
 
 /* Кнопки, пустое состояние, подвал */
 
@@ -751,7 +773,7 @@ body.is-dragging {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body, .card { transition: none; }
+  body, .card, .card.drag-armed { transition: none; }
 }
 
 @media (pointer: coarse) {

@@ -100,7 +100,7 @@
 
   function applyTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
-    $("theme-toggle").textContent = theme === "dark" ? "☀" : "☾";
+    // иконка sun/moon переключается CSS-ом по data-theme — без FOUC на первой отрисовке
     $("theme-toggle").setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
   }
 
@@ -250,6 +250,26 @@
       if (!url) return;
       event.preventDefault();
       window.open(url, "_blank", "noopener");
+    });
+
+    // «/» и Ctrl/Cmd+K — фокус в поиск. Те же guards плюс диалог справки;
+    // «л» — та же клавиша K в русской раскладке.
+    document.addEventListener("keydown", function (event) {
+      var isSlash = event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+      var isModK = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
+        (event.key === "k" || event.key === "K" || event.key === "л" || event.key === "Л");
+      if (!isSlash && !isModK) return;
+      var target = event.target;
+      var tag = target && target.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" ||
+          (target && target.isContentEditable)) return;
+      var card = $("card-dialog");
+      var help = $("help-dialog");
+      if ((card && card.open) || (help && help.open)) return;
+      var input = $("search");
+      if (!input) return;
+      event.preventDefault();
+      input.focus();
     });
   }
 
