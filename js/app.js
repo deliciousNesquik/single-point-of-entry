@@ -88,7 +88,10 @@
     try {
       localStorage.setItem(STORE.cards, JSON.stringify(list));
     } catch (e) {
-      showToast(t("error.save"), null, true);
+      // как и путь чтения: залпаем флаг — последующие записи блокируются,
+      // секция уходит в громкое постоянное состояние на ближайшем рендере
+      storageBroken = true;
+      showToast(t("error.storage"), null, true);
     }
   }
 
@@ -97,6 +100,7 @@
   function applyTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
     $("theme-toggle").textContent = theme === "dark" ? "☀" : "☾";
+    $("theme-toggle").setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
   }
 
   function initTheme() {
@@ -111,6 +115,17 @@
       var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
       applyTheme(next);
       try { localStorage.setItem(STORE.theme, next); } catch (e) {}
+    });
+  }
+
+  // Консистентность вкладок: другое окно могло изменить закладки, тему или очистить хранилище
+  function initStorageSync() {
+    window.addEventListener("storage", function (event) {
+      if (event.key === STORE.cards || event.key === null) {
+        renderPersonal();
+      } else if (event.key === STORE.theme) {
+        if (event.newValue === "dark" || event.newValue === "light") applyTheme(event.newValue);
+      }
     });
   }
 
@@ -311,6 +326,9 @@
   function renderBase() {
     var grid = $("cards");
     grid.innerHTML = "";
+    var skipped = 0;
+    var warn = $("config-warn");
+    if (warn) { warn.hidden = true; warn.textContent = ""; }
 
     if (!configOk) {
       grid.appendChild(el("p", "empty", t("error.config")));
@@ -319,13 +337,21 @@
 
     (CONFIG.cards || []).forEach(function (card, index) {
       if (!card || !pick(card.title) || !normalizeUrl(pick(card.url))) {
-        if (window.console && console.warn) {
-          console.warn("[config] карточка #" + index + " пропущена: нет названия или ссылки.");
-        }
+        skipped++;
         return;
       }
       grid.appendChild(cardNode(card, false, nextHotkey(normalizeUrl(pick(card.url)))));
     });
+
+    if (skipped > 0) {
+      if (window.console && console.warn) {
+        console.warn("[config] пропущено карточек: " + skipped + " — нет названия или ссылки.");
+      }
+      if (warn) {
+        warn.textContent = t("config.skipped", { n: skipped });
+        warn.hidden = false;
+      }
+    }
   }
 
   function renderPersonal() {
@@ -340,7 +366,9 @@
     list.forEach(function (card, index) {
       var slot = companyCount + index;
       var digit = slot < 10 ? (slot === 9 ? "0" : String(slot + 1)) : null;
-      if (digit) hotkeyMap[digit] = normalizeUrl(card.url) || card.url;
+      var normalized = normalizeUrl(card.url);
+      // хоткей открывает только нормализованный http(s); raw-фолбэк пропускал javascript:/data:
+      if (digit && normalized) hotkeyMap[digit] = normalized;
       grid.appendChild(cardNode(card, true, digit));
     });
     var emptyEl = $("personal-empty");
@@ -963,7 +991,8 @@
             if (!card) return;
 
             var title = pick(card.title);
-            var url = normalizeUrl(pick(card.url)) || pick(card.url);
+            // без нормализации не пропускаем: raw-ссылка может оказаться javascript:/data:
+            var url = normalizeUrl(pick(card.url));
             if (!title || !url) return;
             var id = card.id && !seen[card.id] ? card.id : newId();
             if (seen[id]) return;
@@ -995,6 +1024,7 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     initTheme();
+    initStorageSync();
     initLang();
     initHelpDialog();
     initDialog();

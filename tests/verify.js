@@ -20,6 +20,7 @@
 const { chromium } = require('playwright-core');
 const http = require('http');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(process.argv[2] || '..');
@@ -583,6 +584,104 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
       check('конфиг-дубликат: блокируется', r.open === true && /уже|already/i.test(r.err), JSON.stringify(r));
     } catch (e) {
       check('конфиг-дубликат: блокируется', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 37. Хоткей: raw-URL не мапится, валидный сосед работает
+  {
+    try {
+      await seed([{ id: 'k1', title: 'JS', url: 'javascript:alert(1)' }, { id: 'k2', title: 'OK', url: 'https://ok.example.com/' }]);
+      await load('window.SPOE_CONFIG = { name: "T", cards: [] };');
+      const before = ctx.pages().length;
+      await page.keyboard.press('1'); await sleep(300);
+      const afterJs = ctx.pages().length;
+      await page.keyboard.press('2'); await sleep(300);
+      const afterOk = ctx.pages().length;
+      check('хоткей: raw-URL не открывается цифрой, валидный сосед открывается', afterJs === before && afterOk === before + 1, 'before=' + before + ' js=' + afterJs + ' ok=' + afterOk);
+    } catch (e) {
+      check('хоткей: raw-URL не открывается цифрой, валидный сосед открывается', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 38. Импорт: не-нормализуемые URL пропускаются и считаются
+  {
+    try {
+      await seed(SEED3); await load();
+      const bad = [
+        { id: 'i1', title: 'Good', url: 'good.example.com' },
+        { id: 'i2', title: 'JS', url: 'javascript:alert(1)' },
+        { id: 'i3', title: 'NoURL' },
+      ];
+      const tmp = path.join(os.tmpdir(), 'spoe-import-' + Date.now() + '.json');
+      fs.writeFileSync(tmp, JSON.stringify(bad));
+      await page.setInputFiles('#import-file', tmp);
+      await sleep(250);
+      const r = await page.evaluate(() => ({ toast: document.getElementById('toast-msg').textContent, ids: JSON.parse(localStorage.getItem('spoe:personal-bookmarks')).map((x) => x.id) }));
+      fs.unlinkSync(tmp);
+      check('импорт: без нормализации URL пропускается, счётчик честный', JSON.stringify(r.ids) === JSON.stringify(['k1', 'k2', 'k3', 'i1']) && /Imported 1, skipped 2/.test(r.toast), JSON.stringify(r));
+    } catch (e) {
+      check('импорт: без нормализации URL пропускается, счётчик честный', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 39. Ошибка записи: флаг залпается, секция кричит, данные не затёрты
+  {
+    try {
+      await seed(SEED3); await load();
+      await page.evaluate(() => { const orig = Storage.prototype.setItem; window.__origSetItem = orig; Storage.prototype.setItem = function (k, v) { if (k === 'spoe:personal-bookmarks') throw new Error('quota'); return orig.call(this, k, v); }; });
+      await page.click('#personal-cards .card[data-id="k1"] .card-del'); await sleep(200);
+      const first = await page.evaluate(() => ({ visible: !document.getElementById('personal-empty').hidden, text: document.getElementById('personal-empty').textContent, raw: localStorage.getItem('spoe:personal-bookmarks') }));
+      await page.click('#personal-cards .card[data-id="k2"] .card-del'); await sleep(200);
+      const again = await page.evaluate(() => ({ visible: !document.getElementById('personal-empty').hidden, raw: localStorage.getItem('spoe:personal-bookmarks') }));
+      await page.evaluate(() => { Storage.prototype.setItem = window.__origSetItem; });
+      check('ошибка записи: громкая секция, повтор блокирован, данные целы', first.visible && /Хранилище|storage/i.test(first.text) && JSON.parse(first.raw).length === 3 && again.visible && again.raw === first.raw, JSON.stringify({ first, again }));
+    } catch (e) {
+      check('ошибка записи: громкая секция, повтор блокирован, данные целы', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 40. Storage-событие: закладки и тема приходят из другой вкладки
+  {
+    try {
+      await seed(SEED3); await load();
+      const p2 = await ctx.newPage();
+      await p2.goto('http://127.0.0.1:' + 8177 + '/index.html?v=' + Math.random());
+      await p2.waitForSelector('#personal-cards', { state: 'attached' });
+      await p2.evaluate(() => localStorage.setItem('spoe:personal-bookmarks', JSON.stringify([{ id: 'x1', title: 'X', url: 'https://x.example.com/' }])));
+      await p2.evaluate(() => localStorage.setItem('spoe:theme', 'dark'));
+      await sleep(300);
+      const ids = await stored();
+      const theme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+      const pressed = await page.evaluate(() => document.getElementById('theme-toggle').getAttribute('aria-pressed'));
+      check('storage-событие: карточки и тема приходят из другой вкладки', JSON.stringify(ids) === JSON.stringify(['x1']) && theme === 'dark' && pressed === 'true', JSON.stringify({ ids, theme, pressed }));
+      await p2.close();
+    } catch (e) {
+      check('storage-событие: карточки и тема приходят из другой вкладки', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 41. A11y: aria-pressed следует за темой, диалоги подписаны
+  {
+    try {
+      await load();
+      const before = await page.evaluate(() => ({ pressed: document.getElementById('theme-toggle').getAttribute('aria-pressed'), theme: document.documentElement.getAttribute('data-theme') }));
+      await page.click('#theme-toggle'); await sleep(120);
+      const after = await page.evaluate(() => ({ pressed: document.getElementById('theme-toggle').getAttribute('aria-pressed'), theme: document.documentElement.getAttribute('data-theme') }));
+      const lbl = await page.evaluate(() => ({ help: document.getElementById('help-dialog').getAttribute('aria-labelledby'), card: document.getElementById('card-dialog').getAttribute('aria-labelledby') }));
+      check('a11y: aria-pressed следует за темой, диалоги подписаны', (before.theme === 'dark') === (before.pressed === 'true') && (after.theme === 'dark') === (after.pressed === 'true') && before.pressed !== after.pressed && lbl.help === 'help-title' && lbl.card === 'card-dialog-title', JSON.stringify({ before, after, lbl }));
+    } catch (e) {
+      check('a11y: aria-pressed следует за темой, диалоги подписаны', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 42. Пропуск карточек конфига виден на странице, а не только в консоли
+  {
+    try {
+      await load('window.SPOE_CONFIG = { name: "T", cards: [{ title: "A", url: "https://a.example.com/" }, { title: "Без ссылки" }, { url: "https://no-title.example.com/" }] };');
+      const r = await page.evaluate(() => ({ note: !document.getElementById('config-warn').hidden, text: document.getElementById('config-warn').textContent, cards: document.querySelectorAll('#cards .card').length }));
+      check('конфиг: пропуск карточек виден на странице с числом', r.note && r.cards === 1 && /[Ss]kipped/.test(r.text) && /2/.test(r.text), JSON.stringify(r));
+    } catch (e) {
+      check('конфиг: пропуск карточек виден на странице с числом', false, 'error: ' + String(e).slice(0, 140));
     }
   }
 

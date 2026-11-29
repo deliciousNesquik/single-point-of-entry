@@ -564,6 +564,14 @@ body.is-dragging {
   text-align: center;
 }
 
+/* Тихая заметка о пропущенных карточках конфига */
+
+.config-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
 .footer {
   position: sticky;
   bottom: 0;
