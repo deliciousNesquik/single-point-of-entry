@@ -3,6 +3,44 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.1.5 — 2026-11-29
+
+### Security / Hardening
+
+- Digit hotkeys (1–9, 0) and bookmarks imported from JSON no longer fall back
+  to the raw URL value: only `http(s)` URLs normalized by `normalizeUrl()` are
+  opened or stored, so `javascript:`/`data:` values can't slip in.
+- Import skips entries whose URL can't be normalized and counts them in
+  «пропущено {skipped}» instead of inserting them as-is.
+- A failed `localStorage.setItem` now latches the broken-storage flag: later
+  writes are blocked (existing data is never overwritten), and the personal
+  section shows the same loud persistent error as the read path.
+
+### Added
+
+- Cross-tab consistency: a `storage` listener re-renders bookmarks and applies
+  theme changes coming from another browser tab.
+- One-time reorder teaching: with the first personal bookmark, a dismissible
+  hint above the grid explains hold-and-drag plus Alt+↑/↓; the footer returns
+  to support + note only on every viewport. «Понятно» persists the dismissal
+  in `localStorage`; the keyboard sentence stays hidden on touch devices.
+- `/` and Ctrl/Cmd+K (the RU-layout `л` too) focus the search field.
+- Skipped config cards surface as a muted in-page note with a count, not only
+  a console warning.
+
+### Changed
+
+- The theme toggle uses drawn SVG sun/moon icons (was unicode glyphs), swapped
+  by `data-theme` in CSS; the toggle announces its state via `aria-pressed`.
+- Dialogs are labelled via `aria-labelledby` (`#help-dialog`, `#card-dialog`).
+- The native WebKit search-cancel ✕ is hidden — clearing is only the
+  explicit «Сбросить» button.
+
+### Cleanup
+
+- Dead `.search-clear` font-size declaration removed; duplicate
+  `prefers-reduced-motion` blocks merged into one.
+
 ## 1.1.4 — 2026-11-28
 
 ### Fixed
