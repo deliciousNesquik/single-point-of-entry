@@ -3,6 +3,38 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.1.6 — 2026-11-30
+
+### Fixed
+
+- Dialog placeholders no longer read as entered values: empty fields are
+  visibly empty (examples kept only where they teach — URL and icon), and a
+  dedicated `--placeholder` token sits dimmer than body text in both themes
+  while staying above AA contrast.
+- The red accent no longer argues with itself at point of use: the form error
+  is a drawn alert-icon message under its field (not floating red text above
+  the red submit), and personal-card letter avatars use neutral ink — red on
+  cards now means danger (delete) or brand only. The pinned palette in
+  PRODUCT.md is unchanged.
+- The primary action is visible at rest: every card foot carries a small
+  muted ↗ beside the digit chip, turning ink on hover/focus.
+- Export toast is honest — «Загрузка файла запущена.» (it cannot know the
+  file was actually saved).
+
+### Added
+
+- `/` and Ctrl/Cmd+K are surfaced: the search placeholder names them, and the
+  help dialog gained an aggregate keyboard-shortcuts block (digits, Alt+↑/↓,
+  search, Esc) with kbd chips.
+
+### Changed
+
+- Demo config showcases the template's own `icon` field on half the cards.
+- Short descriptions no longer force two-line voids; card feet stay pinned to
+  the row baseline.
+- Dark amber access badge background raised to 16% alpha for separation from
+  the card fill.
+
 ## 1.1.5 — 2026-11-29
 
 ### Security / Hardening

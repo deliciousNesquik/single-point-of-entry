@@ -53,6 +53,7 @@ window.SPOE_CONFIG = {
   //   icon        — эмодзи перед названием (необязательно)
   cards: [
     {
+      icon: "📚",
       title: { ru: "База знаний", en: "Knowledge base" },
       url: "https://kb.example.com/",
       description: {
@@ -67,6 +68,7 @@ window.SPOE_CONFIG = {
       },
     },
     {
+      icon: "💬",
       title: { ru: "Чат", en: "Chat" },
       url: "https://chat.example.com/",
       description: {
@@ -77,6 +79,7 @@ window.SPOE_CONFIG = {
       accessLevel: "login",
     },
     {
+      icon: "✉️",
       title: { ru: "Почта", en: "Mail" },
       url: "https://mail.example.com/",
       description: {
@@ -131,6 +134,7 @@ window.SPOE_CONFIG = {
       accessLevel: "login",
     },
     {
+      icon: "💡",
       title: { ru: "Идеи и предложения", en: "Ideas & feedback" },
       url: "https://ideas.example.com/",
       description: {

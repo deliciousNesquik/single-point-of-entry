@@ -339,6 +339,11 @@
     link.setAttribute("aria-label", t("card.openAria", { title: title }));
     foot.appendChild(link);
     if (digit) foot.appendChild(el("kbd", "card-key", digit));
+    // ↗-афорденс: вся карточка — ссылка, и в покое видно, что она открывает сервис
+    var open = el("span", "card-open");
+    open.setAttribute("aria-hidden", "true");
+    open.innerHTML = '<svg viewBox="0 0 16 16"><path d="M5.5 10.5l5-5M6.5 5.5h4v4"/></svg>';
+    foot.appendChild(open);
     art.appendChild(foot);
 
     return art;
@@ -926,7 +931,7 @@
       if (invalidInput) {
         invalidInput.setAttribute("aria-invalid", "true");
         invalidInput.setAttribute("aria-describedby", "form-error");
-        error.textContent = message;
+        $("form-error-text").textContent = message;
         error.hidden = false;
         // сообщение сидит непосредственно под невалидным полем
         invalidInput.closest("label").insertAdjacentElement("afterend", error);

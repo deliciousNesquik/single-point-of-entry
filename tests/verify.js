@@ -347,7 +347,7 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
     const count = await page.evaluate(() => { const c = document.getElementById('search-count'); return { hidden: c ? c.hidden : null, text: c ? c.textContent : null }; });
     await page.fill('#search', ''); await sleep(120);
     const countHiddenAfter = await page.evaluate(() => { const c = document.getElementById('search-count'); return c ? c.hidden : null; });
-    check('поиск: в топбаре, «по всем», счётчик живой', r.inTopbar && /всем|all/i.test(r.placeholder) && !r.brandTruncated && count.hidden === false && count.text.length > 0 && countHiddenAfter === true, JSON.stringify({ r, count, countHiddenAfter }));
+    check('поиск: в топбаре, «по закладкам», счётчик живой', r.inTopbar && /закладк|bookmark/i.test(r.placeholder) && !r.brandTruncated && count.hidden === false && count.text.length > 0 && countHiddenAfter === true, JSON.stringify({ r, count, countHiddenAfter }));
   }
 
   // --- 20. Teach-флаг переживает перезагрузку; без закладок подсказки нет
@@ -496,15 +496,15 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
     }
   }
 
-  // --- 30. Тёмная тема: плейсхолдеры диалога читаемы (= --muted)
+  // --- 30. Тёмная тема: плейсхолдеры читаемы, но не выглядят введённым значением (= --placeholder)
   {
     try {
       await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark')); await sleep(80);
-      const r = await page.evaluate(() => { const ph = getComputedStyle(document.getElementById('f-title'), '::placeholder').color; const muted = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim(); const probe = document.createElement('div'); probe.style.color = 'var(--muted)'; document.body.appendChild(probe); const mutedComputed = getComputedStyle(probe).color; probe.remove(); return { ph, muted, mutedComputed }; });
+      const r = await page.evaluate(() => { const ph = getComputedStyle(document.getElementById('f-url'), '::placeholder').color; const probe = document.createElement('div'); probe.style.color = 'var(--placeholder)'; document.body.appendChild(probe); const phComputed = getComputedStyle(probe).color; probe.remove(); return { ph, phComputed }; });
       await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light')); await sleep(80);
-      check('тёмная тема: плейсхолдер диалога = --muted (AA)', r.ph === r.mutedComputed, JSON.stringify(r));
+      check('тёмная тема: плейсхолдер диалога = --placeholder (тусклее значения, AA)', r.ph === r.phComputed, JSON.stringify(r));
     } catch (e) {
-      check('тёмная тема: плейсхолдер диалога = --muted (AA)', false, 'error: ' + String(e).slice(0, 140));
+      check('тёмная тема: плейсхолдер диалога = --placeholder (тусклее значения, AA)', false, 'error: ' + String(e).slice(0, 140));
     }
   }
 
@@ -729,6 +729,60 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
       check('поиск: нативный webkit-cancel скрыт (appearance none)', r.computed === 'none' || (r.computed !== 'block' && r.ruleShipped), JSON.stringify(r));
     } catch (e) {
       check('поиск: нативный webkit-cancel скрыт (appearance none)', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 53. Плейсхолдеры: поиск зовёт хоткеи, примеры в диалоге только где нужны
+  {
+    try {
+      await load();
+      const r = await page.evaluate(() => ({ ph: document.getElementById('search').placeholder, titlePh: document.getElementById('f-title').placeholder || '', urlPh: document.getElementById('f-url').placeholder || '' }));
+      check('поиск: плейсхолдер зовёт «/» и Ctrl+K; в диалоге пример только у ссылки', /Ctrl\+K/.test(r.ph) && (r.ph.indexOf('/') >= 0) && r.titlePh === '' && r.urlPh !== '', JSON.stringify(r));
+    } catch (e) {
+      check('поиск: плейсхолдер зовёт «/» и Ctrl+K; в диалоге пример только у ссылки', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 54. ↗-афорденс: на каждой карточке, ховер-правило в CSS
+  {
+    try {
+      const r = await page.evaluate(() => { const n = document.querySelectorAll('.card .card-open svg').length; const total = document.querySelectorAll('.card').length; let rule = false; for (const sheet of document.styleSheets) { try { for (const css of sheet.cssRules) { if (css.selectorText && css.selectorText.indexOf('.card:hover .card-open') >= 0) rule = true; } } catch (e) {} } return { n, total, rule }; });
+      check('афорденс: ↗ стоит на каждой карточке, подсветка на ховере заявлена в CSS', r.n === r.total && r.rule, JSON.stringify(r));
+    } catch (e) {
+      check('афорденс: ↗ стоит на каждой карточке, подсветка на ховере заявлена в CSS', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 55. Справка: сводка горячих клавиш с kbd-чипами
+  {
+    try {
+      await page.click('#cards .card .card-help'); await sleep(150);
+      const r = await page.evaluate(() => ({ visible: !document.getElementById('help-keys').hidden, keys: document.querySelectorAll('#help-keys kbd').length, title: document.querySelector('#help-keys h4').textContent }));
+      await page.click('#help-close'); await sleep(100);
+      check('справка: сводка горячих клавиш видна, kbd-чипы на месте', r.visible && r.keys >= 6 && /shortcuts|клавиши/i.test(r.title), JSON.stringify(r));
+    } catch (e) {
+      check('справка: сводка горячих клавиш видна, kbd-чипы на месте', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 56. Аватар-буква личной карточки: нейтральные чернила, не красный
+  {
+    try {
+      const bg = await page.evaluate(() => getComputedStyle(document.querySelector('#personal-cards .card-letter')).backgroundColor);
+      check('аватар-буква: нейтральный фон вместо красного', bg !== 'rgb(227, 6, 19)', bg);
+    } catch (e) {
+      check('аватар-буква: нейтральный фон вместо красного', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 57. Экспорт: тост честный — «запущена», не «сохранён»
+  {
+    try {
+      await page.click('#export-btn'); await sleep(200);
+      const toast = await page.evaluate(() => document.getElementById('toast-msg').textContent);
+      check('экспорт: тост сообщает о запуске загрузки, не о факте сохранения', /запущена|started/i.test(toast) && !/сохранён|saved/i.test(toast), toast);
+    } catch (e) {
+      check('экспорт: тост сообщает о запуске загрузки, не о факте сохранения', false, 'error: ' + String(e).slice(0, 140));
     }
   }
 

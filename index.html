@@ -36,7 +36,7 @@
         <span class="brand-tag" id="site-tagline"></span>
       </span>
     </a>
-    <input class="search" id="search" type="search" placeholder="Поиск по всем закладкам…" data-i18n-placeholder="search.placeholder" data-i18n-aria-label="search.aria" aria-label="Поиск по всем закладкам">
+    <input class="search" id="search" type="search" placeholder="Поиск по всем закладкам — «/» или Ctrl+K" data-i18n-placeholder="search.placeholder" data-i18n-aria-label="search.aria" aria-label="Поиск по всем закладкам">
     <span class="search-count" id="search-count" aria-live="polite" hidden></span>
     <button class="search-clear" id="search-clear" type="button" data-i18n="search.clear" aria-label="Сбросить поиск" data-i18n-aria-label="search.clearAria" hidden>Сбросить</button>
     <nav class="topbar-actions">
@@ -99,6 +99,13 @@
     <p class="help-desc" id="help-desc"></p>
     <p><span class="badge badge--info" id="help-access" hidden></span></p>
     <div class="help-text" id="help-text"></div>
+    <div class="help-keys" id="help-keys">
+      <h4 data-i18n="help.keysTitle">Горячие клавиши</h4>
+      <div class="help-key"><span data-i18n="help.keys.digits">Открыть карточку</span><span><kbd>1</kbd>…<kbd>9</kbd>, <kbd>0</kbd></span></div>
+      <div class="help-key"><span data-i18n="help.keys.reorder">Переставить свою закладку</span><span><kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></span></div>
+      <div class="help-key"><span data-i18n="help.keys.search">Поиск</span><span><kbd>/</kbd> <span data-i18n="help.keys.or">или</span> <kbd>Ctrl</kbd>+<kbd>K</kbd></span></div>
+      <div class="help-key"><span data-i18n="help.keys.esc">Сбросить поиск, отменить drag</span><span><kbd>Esc</kbd></span></div>
+    </div>
     <div class="dialog-actions">
       <button class="btn" type="button" id="help-close" data-i18n="help.close">Закрыть</button>
       <a class="btn btn-accent" id="help-link" href="#" target="_blank" rel="noopener noreferrer"></a>
@@ -110,21 +117,21 @@
       <h3 id="card-dialog-title" data-i18n="dialog.title">Новая закладка</h3>
       <!-- текст подписи обёрнут в span: data-i18n заменяет всё содержимое элемента -->
       <label><span data-i18n="dialog.field.title">Название</span>
-        <input id="f-title" required placeholder="Вики отдела" data-i18n-placeholder="dialog.field.titlePh">
+        <input id="f-title" required>
       </label>
       <label><span data-i18n="dialog.field.url">Ссылка</span>
         <input id="f-url" required inputmode="url" placeholder="wiki.example.com" data-i18n-placeholder="dialog.field.urlPh">
       </label>
       <label><span data-i18n="dialog.field.desc">Описание</span>
-        <input id="f-desc" placeholder="Что это и зачем" data-i18n-placeholder="dialog.field.descPh">
+        <input id="f-desc">
       </label>
       <label><span data-i18n="dialog.field.access">Условие доступа</span>
-        <input id="f-access" placeholder="по заявке" data-i18n-placeholder="dialog.field.accessPh">
+        <input id="f-access">
       </label>
       <label><span data-i18n="dialog.field.icon">Иконка (эмодзи)</span>
         <input id="f-icon" placeholder="📘" data-i18n-placeholder="dialog.field.iconPh">
       </label>
-      <p class="form-error" id="form-error" hidden></p>
+      <p class="form-error" id="form-error" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M8 4.8v3.6M8 10.9v.1"/></svg><span id="form-error-text"></span></p>
       <div class="dialog-actions">
         <button class="btn" type="button" id="card-cancel" data-i18n="dialog.cancel">Отмена</button>
         <button class="btn btn-accent" type="submit" id="card-dialog-submit" data-i18n="dialog.submit">Добавить</button>

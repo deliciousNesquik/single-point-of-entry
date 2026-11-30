@@ -10,6 +10,7 @@
   --ink: rgba(0, 0, 0, .87);
   --ink-2: #3D3D3D;
   --muted: #5C5C5C;
+  --placeholder: #6F6F6F;
   --line: #E0E0E0;
   --line-soft: #F0F0F0;
 
@@ -33,6 +34,7 @@ html[data-theme="dark"] {
   --ink: rgba(255, 255, 255, .92);
   --ink-2: rgba(255, 255, 255, .78);
   --muted: rgba(255, 255, 255, .55);
+  --placeholder: rgba(255, 255, 255, .45);
   --line: #2A2D34;
   --line-soft: #22242A;
 
@@ -41,7 +43,7 @@ html[data-theme="dark"] {
   --ok-fg: #55B97D;
   --ok-bg: rgba(47, 163, 107, .15);
   --warn-fg: #E3B93E;
-  --warn-bg: rgba(255, 212, 0, .12);
+  --warn-bg: rgba(255, 212, 0, .16);
 
   --shadow: 0 2px 10px rgba(0, 0, 0, .35);
   --shadow-hover: 0 6px 18px rgba(0, 0, 0, .5);
@@ -277,7 +279,6 @@ html[data-i18n-pending] body { visibility: hidden; }
   font-size: 13.5px;
   line-height: 1.55;
   flex: 1;
-  min-height: calc(2 * 1.55em);
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -347,6 +348,28 @@ html[data-i18n-pending] body { visibility: hidden; }
   text-align: center;
 }
 
+/* ↗-афорденс: карточка открывает сервис — видно и без ховера */
+
+.card-open {
+  flex: none;
+  color: var(--muted);
+  transition: color .15s ease;
+}
+
+.card-open svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.card:hover .card-open,
+.card:focus-within .card-open { color: var(--ink); }
+
 .card-del {
   position: relative;
   z-index: 1;
@@ -403,8 +426,9 @@ html[data-i18n-pending] body { visibility: hidden; }
   height: 24px;
   margin: -1px 0 0;
   border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
+  /* нейтральные чернила: аватар — ни primary, ни danger, красный для них зарезервирован */
+  background: var(--ink-2);
+  color: var(--card);
   font-size: 12px;
   font-weight: 700;
   display: grid;
@@ -523,7 +547,7 @@ body.is-dragging {
 
 /* Нативный ✕ webkit прячем: очистка — только честная кнопка «Сбросить» */
 
-.search::placeholder { color: var(--muted); }
+.search::placeholder { color: var(--placeholder); }
 
 .search::-webkit-search-cancel-button {
   -webkit-appearance: none;
@@ -572,8 +596,22 @@ body.is-dragging {
 
 .form-error {
   margin: 0 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--accent-fg);
   font-size: 12.5px;
+}
+
+.form-error svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .empty {
@@ -674,7 +712,7 @@ body.is-dragging {
   font: inherit;
 }
 
-.dialog input::placeholder { color: var(--muted); }
+.dialog input::placeholder { color: var(--placeholder); }
 .dialog input:focus {
   outline: none;
   border-color: var(--ink-2);
@@ -707,6 +745,44 @@ body.is-dragging {
   display: block;
   margin-bottom: 12px;
   border-top: 1px solid var(--line-soft);
+}
+
+/* Сводка горячих клавиш в справке */
+
+.help-keys {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.help-keys h4 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+}
+
+.help-key {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.help-keys kbd {
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 /* Доступность и мелкие экраны */
