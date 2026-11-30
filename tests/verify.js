@@ -341,13 +341,14 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
     const r = await page.evaluate(() => ({
       inTopbar: !!document.getElementById('search').closest('header'),
       placeholder: document.getElementById('search').placeholder,
+      aria: document.getElementById('search').getAttribute('aria-label'),
       brandTruncated: (() => { const b = document.querySelector('.brand-name'); return b ? b.scrollWidth > b.clientWidth + 1 : false; })()
     }));
     await page.fill('#search', 'a.example'); await sleep(120);
     const count = await page.evaluate(() => { const c = document.getElementById('search-count'); return { hidden: c ? c.hidden : null, text: c ? c.textContent : null }; });
     await page.fill('#search', ''); await sleep(120);
     const countHiddenAfter = await page.evaluate(() => { const c = document.getElementById('search-count'); return c ? c.hidden : null; });
-    check('поиск: в топбаре, «по закладкам», счётчик живой', r.inTopbar && /закладк|bookmark/i.test(r.placeholder) && !r.brandTruncated && count.hidden === false && count.text.length > 0 && countHiddenAfter === true, JSON.stringify({ r, count, countHiddenAfter }));
+    check('поиск: в топбаре, «по закладкам», счётчик живой', r.inTopbar && /закладк|bookmark/i.test(r.aria) && !r.brandTruncated && count.hidden === false && count.text.length > 0 && countHiddenAfter === true, JSON.stringify({ r, count, countHiddenAfter }));
   }
 
   // --- 20. Teach-флаг переживает перезагрузку; без закладок подсказки нет
@@ -783,6 +784,96 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
       check('экспорт: тост сообщает о запуске загрузки, не о факте сохранения', /запущена|started/i.test(toast) && !/сохранён|saved/i.test(toast), toast);
     } catch (e) {
       check('экспорт: тост сообщает о запуске загрузки, не о факте сохранения', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 58. Справка всегда под рукой: «?» в топбаре открывает общий режим
+  {
+    try {
+      await load();
+      await page.click('#help-toggle'); await sleep(150);
+      const r = await page.evaluate(() => ({ open: document.getElementById('help-dialog').open, title: document.getElementById('help-title').textContent, linkHidden: document.getElementById('help-link').hidden, keys: document.querySelectorAll('#help-keys kbd').length, focus: document.activeElement.id }));
+      await page.keyboard.press('Escape'); await sleep(100);
+      check('справка: «?» в топбаре — общий режим без card-полей, фокус на «Закрыть»', r.open && /справка|help/i.test(r.title) && r.linkHidden && r.keys >= 6 && r.focus === 'help-close', JSON.stringify(r));
+    } catch (e) {
+      check('справка: «?» в топбаре — общий режим без card-полей, фокус на «Закрыть»', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 59. Поиск: поле шире, плейсхолдер короткий с хоткеями, семантика в aria-label
+  {
+    try {
+      const r = await page.evaluate(() => ({ basis: getComputedStyle(document.getElementById('search')).flexBasis, ph: document.getElementById('search').placeholder, aria: document.getElementById('search').getAttribute('aria-label') }));
+      check('поиск: 280px, плейсхолдер с хоткеями не обрезан, полный текст в aria', r.basis === '280px' && /Ctrl\+K/.test(r.ph) && r.ph.length < 30 && /закладк|bookmark/i.test(r.aria), JSON.stringify(r));
+    } catch (e) {
+      check('поиск: 280px, плейсхолдер с хоткеями не обрезан, полный текст в aria', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 60. Бейджи: доминирующий уровень в заметке, отклонения бейджами, поиск по доступу жив
+  {
+    try {
+      await load();
+      const r = await page.evaluate(() => ({ note: !document.getElementById('company-access-note').hidden, noteText: document.getElementById('company-access-note').textContent, login: document.querySelectorAll('#cards .badge--login').length, open: document.querySelectorAll('#cards .badge--open').length, request: document.querySelectorAll('#cards .badge--request').length }));
+      await page.fill('#search', 'account'); await sleep(120);
+      const visible = await page.evaluate(() => document.querySelectorAll('#cards .card:not([hidden])').length);
+      await page.fill('#search', ''); await sleep(100);
+      check('бейджи: 5 янтарных сведены в заметку, отклонения на месте, поиск по доступу жив', r.note && r.login === 0 && r.open === 2 && r.request === 1 && /учётной записи|company account/i.test(r.noteText) && visible === 5, JSON.stringify({ r, visible }));
+    } catch (e) {
+      check('бейджи: 5 янтарных сведены в заметку, отклонения на месте, поиск по доступу жив', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 61. Импорт: «Отменить» возвращает список до импорта
+  {
+    try {
+      await seed(SEED3); await load();
+      const tmp = path.join(os.tmpdir(), 'spoe-import-undo-' + Date.now() + '.json');
+      fs.writeFileSync(tmp, JSON.stringify([{ id: 'n1', title: 'Fresh', url: 'fresh.example.com' }]));
+      await page.setInputFiles('#import-file', tmp);
+      await sleep(250);
+      const r1 = await page.evaluate(() => ({ ids: JSON.parse(localStorage.getItem('spoe:personal-bookmarks')).map((x) => x.id), undoVisible: !document.getElementById('toast-undo').hidden }));
+      await page.click('#toast-undo'); await sleep(150);
+      const r2 = await page.evaluate(() => ({ ids: JSON.parse(localStorage.getItem('spoe:personal-bookmarks')).map((x) => x.id), toastHidden: document.getElementById('toast').hidden }));
+      fs.unlinkSync(tmp);
+      check('импорт: «Отменить» возвращает список до импорта', JSON.stringify(r1.ids) === JSON.stringify(['k1', 'k2', 'k3', 'n1']) && r1.undoVisible && JSON.stringify(r2.ids) === JSON.stringify(['k1', 'k2', 'k3']) && r2.toastHidden, JSON.stringify({ r1, r2 }));
+    } catch (e) {
+      check('импорт: «Отменить» возвращает список до импорта', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 62. Импорт: дубль URL (личные и компания) уходит в «пропущено»
+  {
+    try {
+      await seed(SEED3); await load();
+      const tmp = path.join(os.tmpdir(), 'spoe-import-dup-' + Date.now() + '.json');
+      fs.writeFileSync(tmp, JSON.stringify([{ id: 'd1', title: 'Dup A', url: 'https://a.example.com/' }, { id: 'd2', title: 'Fresh', url: 'fresh2.example.com' }, { id: 'd3', title: 'Dup company', url: 'kb.example.com' }]));
+      await page.setInputFiles('#import-file', tmp);
+      await sleep(250);
+      const r = await page.evaluate(() => ({ ids: JSON.parse(localStorage.getItem('spoe:personal-bookmarks')).map((x) => x.id), toast: document.getElementById('toast-msg').textContent }));
+      fs.unlinkSync(tmp);
+      check('импорт: дубли URL не добавляются, счётчик честный', JSON.stringify(r.ids) === JSON.stringify(['k1', 'k2', 'k3', 'd2']) && /Imported 1, skipped 2/.test(r.toast), JSON.stringify(r));
+    } catch (e) {
+      check('импорт: дубли URL не добавляются, счётчик честный', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 63. Ошибка формы: скрыта при повторном открытии диалога (flex не перебивает hidden)
+  {
+    try {
+      await load();
+      await page.click('#add-card-btn');
+      await page.click('#card-dialog-submit'); await sleep(120);
+      const shown = await page.evaluate(() => !document.getElementById('form-error').hidden && getComputedStyle(document.getElementById('form-error')).display !== 'none');
+      await page.fill('#f-title', 'X');
+      await page.fill('#f-url', 'hidden-check.example.com');
+      await page.click('#card-dialog-submit'); await sleep(150);
+      await page.click('#add-card-btn'); await sleep(120);
+      const r = await page.evaluate(() => ({ hidden: document.getElementById('form-error').hidden, display: getComputedStyle(document.getElementById('form-error')).display }));
+      await page.click('#card-cancel'); await sleep(100);
+      check('ошибка формы: при повторном открытии диалога скрыта', shown && r.hidden && r.display === 'none', JSON.stringify({ shown, r }));
+    } catch (e) {
+      check('ошибка формы: при повторном открытии диалога скрыта', false, 'error: ' + String(e).slice(0, 140));
     }
   }
 

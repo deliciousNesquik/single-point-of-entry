@@ -229,6 +229,8 @@
   var hotkeySlot = 0;
   var filterQuery = "";
 
+  var ACCESS_LEVELS = ["open", "login", "request"];
+
   function nextHotkey(url) {
     if (!url || hotkeySlot >= 10) return null;
     var digit = hotkeySlot === 9 ? "0" : String(hotkeySlot + 1);
@@ -275,7 +277,7 @@
 
   // Отрисовка карточек
 
-  function cardNode(card, personal, digit) {
+  function cardNode(card, personal, digit, suppressLevel) {
     var art = el("article", "card");
     var title = pick(card.title);
 
@@ -323,9 +325,9 @@
 
     var foot = el("div", "card-foot");
     var access = pick(card.access);
-    if (access) {
-      var LEVELS = ["open", "login", "request"];
-      var level = LEVELS.indexOf(card.accessLevel) >= 0 ? " badge--" + card.accessLevel : "";
+    // доминирующий уровень секции уже объявлен заметкой над сеткой — бейдж не повторяем
+    if (access && card.accessLevel !== suppressLevel) {
+      var level = ACCESS_LEVELS.indexOf(card.accessLevel) >= 0 ? " badge--" + card.accessLevel : "";
       foot.appendChild(el("span", "badge" + level, access));
     }
 
@@ -349,6 +351,42 @@
     return art;
   }
 
+  // Доминирующий уровень доступа секции: если он у ≥2 карточек и строго больше
+  // половины, уровень выносится в тихую заметку, бейджи остаются у отклонений
+
+  function dominantAccess(cards) {
+    var counts = {};
+    var texts = {};
+    var withAccess = 0;
+    for (var i = 0; i < cards.length; i++) {
+      var card = cards[i];
+      if (!pick(card.access) || ACCESS_LEVELS.indexOf(card.accessLevel) < 0) continue;
+      withAccess++;
+      counts[card.accessLevel] = (counts[card.accessLevel] || 0) + 1;
+      texts[card.accessLevel] = pick(card.access);
+    }
+    var best = null;
+    var bestCount = 0;
+    for (var level in counts) {
+      if (counts[level] > bestCount) { best = level; bestCount = counts[level]; }
+    }
+    if (best && bestCount >= 2 && bestCount * 2 > withAccess) {
+      return { level: best, text: texts[best] };
+    }
+    return null;
+  }
+
+  function setAccessNote(noteEl, dom) {
+    if (!noteEl) return;
+    if (dom) {
+      noteEl.textContent = t("access.note", { access: dom.text });
+      noteEl.hidden = false;
+    } else {
+      noteEl.hidden = true;
+      noteEl.textContent = "";
+    }
+  }
+
   function renderBase() {
     var grid = $("cards");
     grid.innerHTML = "";
@@ -361,12 +399,20 @@
       return;
     }
 
-    (CONFIG.cards || []).forEach(function (card, index) {
+    var valid = [];
+    (CONFIG.cards || []).forEach(function (card) {
       if (!card || !pick(card.title) || !normalizeUrl(pick(card.url))) {
         skipped++;
         return;
       }
-      grid.appendChild(cardNode(card, false, nextHotkey(normalizeUrl(pick(card.url)))));
+      valid.push(card);
+    });
+
+    var dom = dominantAccess(valid);
+    setAccessNote($("company-access-note"), dom);
+
+    valid.forEach(function (card) {
+      grid.appendChild(cardNode(card, false, nextHotkey(normalizeUrl(pick(card.url))), dom ? dom.level : null));
     });
 
     if (skipped > 0) {
@@ -389,13 +435,16 @@
     for (var slot = companyCount + list.length; slot < 10; slot++) {
       delete hotkeyMap[slot === 9 ? "0" : String(slot + 1)];
     }
+    var dom = dominantAccess(list);
+    setAccessNote($("personal-access-note"), dom);
+
     list.forEach(function (card, index) {
       var slot = companyCount + index;
       var digit = slot < 10 ? (slot === 9 ? "0" : String(slot + 1)) : null;
       var normalized = normalizeUrl(card.url);
       // хоткей открывает только нормализованный http(s); raw-фолбэк пропускал javascript:/data:
       if (digit && normalized) hotkeyMap[digit] = normalized;
-      grid.appendChild(cardNode(card, true, digit));
+      grid.appendChild(cardNode(card, true, digit, dom ? dom.level : null));
     });
     var emptyEl = $("personal-empty");
     if (storageBroken) {
@@ -836,21 +885,27 @@
   function openHelp(card) {
     var dialog = $("help-dialog");
     if (!dialog) return;
-    $("help-title").textContent = (card.icon ? card.icon + " " : "") + pick(card.title);
+    // без карточки — общий режим: сводка горячих клавиш без card-специфики
+    var general = !card;
+    $("help-title").textContent = general ? t("help.open") : (card.icon ? card.icon + " " : "") + pick(card.title);
     var desc = $("help-desc");
-    desc.textContent = pick(card.description);
+    desc.textContent = general ? "" : pick(card.description);
     desc.hidden = !desc.textContent;
-    var access = pick(card.access);
+    var access = general ? "" : pick(card.access);
     var accessEl = $("help-access");
     accessEl.textContent = access ? t("help.access", { access: access }) : "";
     accessEl.hidden = !access;
     var text = $("help-text");
-    text.textContent = pick(card.help);
+    text.textContent = general ? "" : pick(card.help);
     text.hidden = !text.textContent;
-    $("help-link").href = normalizeUrl(pick(card.url));
-    $("help-link").textContent = t("help.openService");
+    var link = $("help-link");
+    link.hidden = general;
+    if (!general) {
+      link.href = normalizeUrl(pick(card.url));
+      link.textContent = t("help.openService");
+    }
     dialog.showModal();
-    $("help-link").focus();
+    (general ? $("help-close") : link).focus();
   }
 
   function initHelpDialog() {
@@ -859,6 +914,10 @@
       close.addEventListener("click", function () {
         $("help-dialog").close();
       });
+    }
+    var toggle = $("help-toggle");
+    if (toggle) {
+      toggle.addEventListener("click", function () { openHelp(null); });
     }
   }
 
@@ -1012,8 +1071,18 @@
           if (!Array.isArray(incoming)) throw new Error("not an array");
 
           var list = readPersonal();
+          var snapshot = list.slice(); // для «Отменить» импорта
           var seen = {};
-          list.forEach(function (card) { seen[card.id] = true; });
+          var seenUrls = {};
+          list.forEach(function (card) {
+            seen[card.id] = true;
+            var u = normalizeUrl(card.url);
+            if (u) seenUrls[u] = true;
+          });
+          (CONFIG.cards || []).forEach(function (card) {
+            var u = normalizeUrl(pick(card && card.url));
+            if (u) seenUrls[u] = true;
+          });
 
           var added = 0;
 
@@ -1024,6 +1093,7 @@
             // без нормализации не пропускаем: raw-ссылка может оказаться javascript:/data:
             var url = normalizeUrl(pick(card.url));
             if (!title || !url) return;
+            if (seenUrls[url]) return; // дубль компании, личных или импорта — в «пропущено»
             var id = card.id && !seen[card.id] ? card.id : newId();
             if (seen[id]) return;
             list.push({
@@ -1035,12 +1105,17 @@
               icon: pick(card.icon),
             });
             seen[id] = true;
+            seenUrls[url] = true;
             added++;
           });
 
           writePersonal(list);
           renderPersonal();
-          showToast(t("toast.imported", { added: added, skipped: incoming.length - added }));
+          showToast(t("toast.imported", { added: added, skipped: incoming.length - added }), function () {
+            writePersonal(snapshot);
+            renderPersonal();
+            hideToast();
+          });
         } catch (e) {
           showToast(t("error.import"), null, true);
         }

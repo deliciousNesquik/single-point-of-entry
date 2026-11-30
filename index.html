@@ -36,11 +36,12 @@
         <span class="brand-tag" id="site-tagline"></span>
       </span>
     </a>
-    <input class="search" id="search" type="search" placeholder="Поиск по всем закладкам — «/» или Ctrl+K" data-i18n-placeholder="search.placeholder" data-i18n-aria-label="search.aria" aria-label="Поиск по всем закладкам">
+    <input class="search" id="search" type="search" placeholder="Поиск — «/» или Ctrl+K" data-i18n-placeholder="search.placeholder" data-i18n-aria-label="search.aria" aria-label="Поиск по всем закладкам">
     <span class="search-count" id="search-count" aria-live="polite" hidden></span>
     <button class="search-clear" id="search-clear" type="button" data-i18n="search.clear" aria-label="Сбросить поиск" data-i18n-aria-label="search.clearAria" hidden>Сбросить</button>
     <nav class="topbar-actions">
       <a class="pill" id="quick-link" href="#" target="_blank" rel="noopener" hidden></a>
+      <button class="icon-btn icon-btn-help" id="help-toggle" type="button" aria-label="Справка" data-i18n-aria-label="help.open">?</button>
       <button class="icon-btn icon-btn-lang" id="lang-toggle" type="button" lang="en" aria-label="Switch language">EN</button>
       <button class="icon-btn" id="theme-toggle" type="button" aria-label="Переключить тему" aria-pressed="false" data-i18n-aria-label="theme.toggle">
         <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
@@ -54,6 +55,7 @@
       <div class="section-head">
         <h2 class="section-title" data-i18n="company.title">Закладки компании</h2>
       </div>
+      <p class="access-note" id="company-access-note" hidden></p>
       <div class="grid" id="cards"></div>
       <p class="config-note" id="config-warn" hidden></p>
       <p class="empty" id="company-filter-empty" hidden></p>
@@ -83,6 +85,7 @@
         <span><span id="teach-reorder-msg"></span> <span id="teach-reorder-kb"></span></span>
         <button class="btn" id="teach-reorder-ok" type="button" data-i18n="teach.ok">Понятно</button>
       </div>
+      <p class="access-note" id="personal-access-note" hidden></p>
       <div class="grid" id="personal-cards"></div>
       <p class="empty" id="personal-filter-empty" hidden></p>
       <p class="empty" id="personal-empty" data-i18n="personal.empty">Здесь появятся ваши личные закладки. Они хранятся только в этом браузере и никуда не отправляются.</p>

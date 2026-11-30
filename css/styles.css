@@ -317,6 +317,8 @@ html[data-i18n-pending] body { visibility: hidden; }
   display: inline-block;
 }
 
+.badge[hidden] { display: none; }
+
 .card-link {
   margin-left: auto;
 }
@@ -504,7 +506,7 @@ body.is-dragging {
 }
 
 .search {
-  flex: 0 1 220px;
+  flex: 0 1 280px;
   min-width: 150px;
   margin-left: auto;
   padding: 8px 12px;
@@ -614,6 +616,10 @@ body.is-dragging {
   stroke-linejoin: round;
 }
 
+/* display:flex перебивал бы скрытие атрибутом hidden */
+
+.form-error[hidden] { display: none; }
+
 .empty {
   margin: 0;
   padding: 22px;
@@ -655,6 +661,16 @@ body.is-dragging {
   padding: 5px 12px;
   font-size: 12.5px;
 }
+
+/* Тихая заметка о доминирующем уровне доступа секции */
+
+.access-note {
+  margin: -6px 0 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.access-note[hidden] { display: none; }
 
 .footer {
   position: sticky;

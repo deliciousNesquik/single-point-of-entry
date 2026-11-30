@@ -3,6 +3,33 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.1.7 — 2026-11-30
+
+### Fixed
+
+- `.form-error[hidden]` and `.badge[hidden]` now actually hide: their
+  `display: flex` / `inline-block` rules used to override the `hidden`
+  attribute, so a stale form error reappeared when the dialog was reopened
+  and an empty access badge showed as a gray dash in general help.
+
+### Added
+
+- Help is always one click away: a «?» button in the topbar opens the help
+  dialog in general mode — keyboard-shortcuts reference survives any fork
+  that trims `card.help`; per-card «?» still opens the card details.
+- Import guardrails: duplicates by normalized URL (company, personal, or
+  already-imported) are counted as skipped, and every import is undoable for
+  ~9 s — the toast restores the pre-import list, mirroring delete/edit undo.
+
+### Changed
+
+- Dominant access level is stated once per section as a muted note
+  («Если не указано иное — доступ: …»); badges remain only on deviations.
+  Search over access text still works.
+- Search input widened to 280px with a compact placeholder («Поиск — «/» или
+  Ctrl+K») so the shortcut hint renders unclipped; the full «Поиск по всем
+  закладкам» semantics live in `aria-label`.
+
 ## 1.1.6 — 2026-11-30
 
 ### Fixed
