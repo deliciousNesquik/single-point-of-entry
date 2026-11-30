@@ -83,13 +83,14 @@ window.SPOE_CONFIG = {
       title: { ru: "Почта", en: "Mail" },
       url: "https://mail.example.com/",
       description: {
-        ru: "Рабочая почта: письма, календарь, встречи.",
+        ru: "Рабочая почта: письма, календарь и встречи.",
         en: "Work email: messages, calendar, meetings.",
       },
       access: ACCESS_ACCOUNT,
       accessLevel: "login",
     },
     {
+      icon: "📋",
       title: { ru: "Документооборот", en: "Document management" },
       url: "https://docs.example.com/",
       description: {
@@ -104,16 +105,18 @@ window.SPOE_CONFIG = {
       },
     },
     {
+      icon: "📇",
       title: { ru: "Телефонный справочник", en: "Phone directory" },
       url: "https://directory.example.com/",
       description: {
-        ru: "Сотрудники, отделы и внутренние номера.",
+        ru: "Сотрудники, отделы и внутренние номера компании.",
         en: "Employees, departments and extension numbers.",
       },
       access: { ru: "доступ сразу", en: "open access" },
       accessLevel: "open",
     },
     {
+      icon: "🎥",
       title: { ru: "ВКС", en: "Video calls" },
       url: "https://meet.example.com/",
       description: {
@@ -124,6 +127,7 @@ window.SPOE_CONFIG = {
       accessLevel: "login",
     },
     {
+      icon: "🎓",
       title: { ru: "Обучение", en: "Learning" },
       url: "https://learn.example.com/",
       description: {

@@ -279,6 +279,8 @@ html[data-i18n-pending] body { visibility: hidden; }
   font-size: 13.5px;
   line-height: 1.55;
   flex: 1;
+  /* last-line widow control where supported */
+  text-wrap: pretty;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -385,11 +387,12 @@ html[data-i18n-pending] body { visibility: hidden; }
   cursor: pointer;
   font-size: 15px;
   line-height: 1;
-  opacity: .45;
+  opacity: .7;
   transition: opacity .15s ease;
 }
 
 .card:hover .card-del,
+.card:focus-within .card-del,
 .card-del:focus-visible { opacity: 1; }
 
 .card-del:hover {
@@ -451,7 +454,7 @@ html[data-i18n-pending] body { visibility: hidden; }
   cursor: pointer;
   display: grid;
   place-items: center;
-  opacity: .45;
+  opacity: .7;
   transition: opacity .15s ease;
 }
 
@@ -467,6 +470,7 @@ html[data-i18n-pending] body { visibility: hidden; }
 }
 
 .card:hover .card-edit,
+.card:focus-within .card-edit,
 .card-edit:focus-visible { opacity: 1; }
 
 .card-edit:hover {
@@ -891,6 +895,19 @@ body.is-dragging {
   .section-actions .btn {
     min-height: 44px;
     min-width: 44px;
+  }
+  /* топбар — те же 44px: «?», язык и тема main-таргеты на таче */
+  .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .search-clear {
+    min-height: 44px;
   }
   .card-key { display: none; }
 }

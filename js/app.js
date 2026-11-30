@@ -454,7 +454,6 @@
       emptyEl.hidden = list.length > 0;
     }
 
-    maybeTeachReorder();
     applyFilter();
   }
 
@@ -470,17 +469,20 @@
     renderPersonal();
 
     focusReturnId = (list[Math.min(index, list.length - 1)] || removed).id;
-    showToast(t("toast.deleted", { title: pick(removed.title) }), function () {
-      var restored = readPersonal();
-      restored.splice(Math.min(index, restored.length), 0, removed);
-      writePersonal(restored);
-      renderPersonal();
-      focusReturnId = removed.id;
-      hideToast();
-      focusCardLink($("personal-cards"), removed.id);
-    });
-    var undoBtn = $("toast-undo");
-    if (undoBtn) undoBtn.focus();
+    // при сломанном хранилище удаление не произошло — не сообщаем обратное
+    if (!storageBroken) {
+      showToast(t("toast.deleted", { title: pick(removed.title) }), function () {
+        var restored = readPersonal();
+        restored.splice(Math.min(index, restored.length), 0, removed);
+        writePersonal(restored);
+        renderPersonal();
+        focusReturnId = removed.id;
+        hideToast();
+        focusCardLink($("personal-cards"), removed.id);
+      });
+      var undoBtn = $("toast-undo");
+      if (undoBtn) undoBtn.focus();
+    }
   }
 
   // Тост
@@ -497,6 +499,8 @@
     $("toast-undo").textContent = t("toast.undo");
     $("toast-undo").hidden = !undoFn;
     toast.classList.toggle("toast--error", !!isError);
+    // ошибка хранилища достойна assertive-объявления, обычные события — polite
+    toast.setAttribute("role", isError ? "alert" : "status");
     toast.hidden = false;
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(hideToast, undoFn ? 9000 : 4000);
@@ -547,7 +551,8 @@
   function maybeTeachReorder() {
     var box = $("teach-reorder");
     if (!box) return;
-    var has = !teachDismissed() && readPersonal().length > 0;
+    // активный фильтр — не время учить расстановке
+    var has = !teachDismissed() && !filterQuery && readPersonal().length > 0;
     if (has) {
       $("teach-reorder-msg").textContent = t("teach.reorder");
       $("teach-reorder-kb").textContent = t("teach.reorderKb");
@@ -571,14 +576,17 @@
     var input = $("search");
     var q = input && input.value ? input.value.trim().toLowerCase() : "";
     filterQuery = q;
-    filterGrid($("cards"), $("company-filter-empty"), q);
-    filterGrid($("personal-cards"), $("personal-filter-empty"), q);
+    filterGrid($("cards"), $("company-filter-empty"), q, false);
+    // пусто в обеих секциях — эхо запроса звучит один раз, над компанией
+    var companyMiss = q && $("cards").querySelectorAll(".card:not([hidden])").length === 0;
+    filterGrid($("personal-cards"), $("personal-filter-empty"), q, companyMiss);
 
     var countEl = $("search-count");
     var clearBtn = $("search-clear");
     if (!q) {
       if (countEl) countEl.hidden = true;
       if (clearBtn) clearBtn.hidden = true;
+      maybeTeachReorder();
       return;
     }
     var visible = document.querySelectorAll("#cards .card:not([hidden]), #personal-cards .card:not([hidden])").length;
@@ -593,9 +601,10 @@
       var hasCards = document.querySelectorAll("#personal-cards .card").length > 0;
       standing.hidden = hasCards || !!q;
     }
+    maybeTeachReorder();
   }
 
-  function filterGrid(grid, emptyEl, q) {
+  function filterGrid(grid, emptyEl, q, suppressEcho) {
     if (!grid) return;
     var cards = grid.querySelectorAll(".card");
     var visible = 0;
@@ -605,9 +614,8 @@
       if (match) visible++;
     }
     if (emptyEl) {
-
       emptyEl.textContent = t("search.noneQuery", { query: q });
-      emptyEl.hidden = !(q && visible === 0);
+      emptyEl.hidden = suppressEcho || !(q && visible === 0);
     }
   }
 
@@ -1017,19 +1025,21 @@
         renderPersonal();
         dialog.close();
 
-        showToast(t("toast.updated", { title: title }), function () {
-          if (!editSnapshot) return;
-          var restored = readPersonal();
-          var at = -1;
-          for (var j = 0; j < restored.length; j++) {
-            if (restored[j].id === editSnapshot.entry.id) { at = j; break; }
-          }
-          if (at >= 0) restored[at] = editSnapshot.entry;
-          else restored.splice(Math.min(editSnapshot.index, restored.length), 0, editSnapshot.entry);
-          writePersonal(restored);
-          renderPersonal();
-          hideToast();
-        });
+        if (!storageBroken) {
+          showToast(t("toast.updated", { title: title }), function () {
+            if (!editSnapshot) return;
+            var restored = readPersonal();
+            var at = -1;
+            for (var j = 0; j < restored.length; j++) {
+              if (restored[j].id === editSnapshot.entry.id) { at = j; break; }
+            }
+            if (at >= 0) restored[at] = editSnapshot.entry;
+            else restored.splice(Math.min(editSnapshot.index, restored.length), 0, editSnapshot.entry);
+            writePersonal(restored);
+            renderPersonal();
+            hideToast();
+          });
+        }
         return;
       }
       entry.id = newId();
@@ -1037,7 +1047,7 @@
       writePersonal(list);
       renderPersonal();
       dialog.close();
-      showToast(t("toast.added"));
+      if (!storageBroken) showToast(t("toast.added"));
     });
   }
 
@@ -1111,11 +1121,13 @@
 
           writePersonal(list);
           renderPersonal();
-          showToast(t("toast.imported", { added: added, skipped: incoming.length - added }), function () {
-            writePersonal(snapshot);
-            renderPersonal();
-            hideToast();
-          });
+          if (!storageBroken) {
+            showToast(t("toast.imported", { added: added, skipped: incoming.length - added }), function () {
+              writePersonal(snapshot);
+              renderPersonal();
+              hideToast();
+            });
+          }
         } catch (e) {
           showToast(t("error.import"), null, true);
         }

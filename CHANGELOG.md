@@ -3,6 +3,28 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.1.8 — 2026-11-30
+
+### Fixed
+
+- Topbar touch targets are now 44×44 on coarse pointers («?», theme, language,
+  quick-link pill, search-clear) instead of 38px.
+- Personal-card edit/delete rest at 0.7 opacity (was 0.45 — invisible until
+  hover) and reveal fully on `:focus-within`.
+- Search failure speaks once: the query echo shows above the company grid;
+  the personal echo appears only when the company section has matches. The
+  reorder teach tip stays out of the way while a filter is active.
+- Success toasts no longer lie when storage is latched broken — nothing was
+  saved, so no «добавлено/удалено/импортировано» is announced; the error
+  toast is `role="alert"` (assertive).
+- RU demo copy widows reworded («и встречи», «номера компании») and
+  `.card-desc` gets `text-wrap: pretty` where supported.
+
+### Changed
+
+- Demo config now ships an icon on every card — forks copy a coherent
+  reference instead of a half-iconed mix.
+
 ## 1.1.7 — 2026-11-30
 
 ### Fixed

@@ -434,17 +434,17 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
     }
   }
 
-  // --- 26. Личная секция при пустом списке под фильтром: эхо вместо стоячего текста
+  // --- 26. Пусто в обеих секциях под фильтром: одно эхо над компанией
   {
     try {
       await page.evaluate(() => localStorage.setItem('spoe:personal-bookmarks', '[]'));
       await page.goto('http://127.0.0.1:' + 8177 + '/index.html?v=' + Math.random()); await page.waitForSelector('#personal-cards', { state: 'attached' });
       await page.fill('#search', 'почта'); await sleep(120);
-      const r = await page.evaluate(() => ({ standing: !document.getElementById('personal-empty').hidden, echoVisible: !document.getElementById('personal-filter-empty').hidden, echo: document.getElementById('personal-filter-empty').textContent }));
-      check('пустая личная секция под фильтром: эхо запроса, стоячий текст скрыт', !r.standing && r.echoVisible && /почта/i.test(r.echo), JSON.stringify(r));
+      const r = await page.evaluate(() => ({ standing: !document.getElementById('personal-empty').hidden, personalEcho: !document.getElementById('personal-filter-empty').hidden, companyEcho: !document.getElementById('company-filter-empty').hidden, echo: document.getElementById('company-filter-empty').textContent }));
+      check('пусто в обеих секциях: одно эхо — над компанией, личное скрыто', !r.standing && !r.personalEcho && r.companyEcho && /почта/i.test(r.echo), JSON.stringify(r));
       await page.fill('#search', ''); await sleep(120);
     } catch (e) {
-      check('пустая личная секция под фильтром: эхо запроса, стоячий текст скрыт', false, 'error: ' + String(e).slice(0, 140));
+      check('пусто в обеих секциях: одно эхо — над компанией, личное скрыто', false, 'error: ' + String(e).slice(0, 140));
     }
   }
 
@@ -454,8 +454,8 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
     await page.fill('#search', 'alpha'); await sleep(120);
     const before = await page.evaluate(() => ({ k1: !document.querySelector('#personal-cards .card[data-id="k1"]').hidden, k2: !document.querySelector('#personal-cards .card[data-id="k2"]').hidden }));
     await page.click('#personal-cards .card[data-id="k1"] .card-del'); await sleep(150);
-    const after = await page.evaluate(() => ({ k2: !document.querySelector('#personal-cards .card[data-id="k2"]').hidden, echoVisible: !document.getElementById('personal-filter-empty').hidden }));
-          check('удаление под фильтром: оставшиеся несоответствия остаются скрыты, эхо видно', before.k1 && !before.k2 && !after.k2 && after.echoVisible, JSON.stringify({ before, after }));
+    const after = await page.evaluate(() => ({ k2: !document.querySelector('#personal-cards .card[data-id="k2"]').hidden, personalEcho: !document.getElementById('personal-filter-empty').hidden, companyEcho: !document.getElementById('company-filter-empty').hidden }));
+          check('удаление под фильтром: оставшиеся скрыты, эхо единственное — над компанией', before.k1 && !before.k2 && !after.k2 && !after.personalEcho && after.companyEcho, JSON.stringify({ before, after }));
     } catch (e) {
       check('удаление под фильтром: оставшиеся несоответствия остаются скрыты, эхо видно', false, 'error: ' + String(e).slice(0, 140));
     }
@@ -638,11 +638,11 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
       await seed(SEED3); await load();
       await page.evaluate(() => { const orig = Storage.prototype.setItem; window.__origSetItem = orig; Storage.prototype.setItem = function (k, v) { if (k === 'spoe:personal-bookmarks') throw new Error('quota'); return orig.call(this, k, v); }; });
       await page.click('#personal-cards .card[data-id="k1"] .card-del'); await sleep(200);
-      const first = await page.evaluate(() => ({ visible: !document.getElementById('personal-empty').hidden, text: document.getElementById('personal-empty').textContent, raw: localStorage.getItem('spoe:personal-bookmarks') }));
+      const first = await page.evaluate(() => ({ visible: !document.getElementById('personal-empty').hidden, text: document.getElementById('personal-empty').textContent, raw: localStorage.getItem('spoe:personal-bookmarks'), role: document.getElementById('toast').getAttribute('role'), toast: document.getElementById('toast-msg').textContent }));
       await page.click('#personal-cards .card[data-id="k2"] .card-del'); await sleep(200);
       const again = await page.evaluate(() => ({ visible: !document.getElementById('personal-empty').hidden, raw: localStorage.getItem('spoe:personal-bookmarks') }));
       await page.evaluate(() => { Storage.prototype.setItem = window.__origSetItem; });
-      check('ошибка записи: громкая секция, повтор блокирован, данные целы', first.visible && /Хранилище|storage/i.test(first.text) && JSON.parse(first.raw).length === 3 && again.visible && again.raw === first.raw, JSON.stringify({ first, again }));
+      check('ошибка записи: громкая секция, assertive-тост без лжи, данные целы', first.visible && /Хранилище|storage/i.test(first.text) && JSON.parse(first.raw).length === 3 && again.visible && again.raw === first.raw && first.role === 'alert' && !/удалена|deleted/i.test(first.toast), JSON.stringify({ first, again }));
     } catch (e) {
       check('ошибка записи: громкая секция, повтор блокирован, данные целы', false, 'error: ' + String(e).slice(0, 140));
     }
@@ -874,6 +874,58 @@ const SEED3 = [{ id: 'k1', title: 'A', url: 'https://a.example.com/' }, { id: 'k
       check('ошибка формы: при повторном открытии диалога скрыта', shown && r.hidden && r.display === 'none', JSON.stringify({ shown, r }));
     } catch (e) {
       check('ошибка формы: при повторном открытии диалога скрыта', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 64. Teach: прячется под фильтром, возвращается после сброса
+  {
+    try {
+      await seed(SEED3); await load();
+      await page.evaluate(() => localStorage.removeItem('spoe:teach-reorder'));
+      await load();
+      const v0 = await page.evaluate(() => !document.getElementById('teach-reorder').hidden);
+      await page.fill('#search', 'b.example'); await sleep(120);
+      const h1 = await page.evaluate(() => document.getElementById('teach-reorder').hidden);
+      await page.fill('#search', ''); await sleep(120);
+      const v2 = await page.evaluate(() => !document.getElementById('teach-reorder').hidden);
+      check('teach: не мешает фильтру — скрыт во время поиска, вернулся после сброса', v0 && h1 && v2, JSON.stringify({ v0, h1, v2 }));
+    } catch (e) {
+      check('teach: не мешает фильтру — скрыт во время поиска, вернулся после сброса', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 65. Демо-конфиг: иконка на каждой карточке — цельный образец для форков
+  {
+    try {
+      const r = await page.evaluate(() => ({ total: window.SPOE_CONFIG.cards.length, withIcon: window.SPOE_CONFIG.cards.filter((c) => !!c.icon).length }));
+      check('демо-конфиг: иконки на всех карточках', r.total === 8 && r.withIcon === 8, JSON.stringify(r));
+    } catch (e) {
+      check('демо-конфиг: иконки на всех карточках', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 66. Тач: топбар-таргеты ≥44px
+  {
+    try {
+      const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+      const tp = await touch.newPage();
+      await tp.goto('http://127.0.0.1:' + 8177 + '/index.html'); await tp.waitForSelector('#personal-cards', { state: 'attached' });
+      const r = await tp.evaluate(() => { const btn = document.getElementById('theme-toggle').getBoundingClientRect(); const pill = document.querySelector('.pill').getBoundingClientRect(); return { coarse: matchMedia('(pointer: coarse)').matches, btnW: Math.round(btn.width), btnH: Math.round(btn.height), pillH: Math.round(pill.height) }; });
+      await touch.close();
+      check('тач: «?»/тема/пилюля в топбаре ≥44px', r.coarse && r.btnW >= 44 && r.btnH >= 44 && r.pillH >= 44, JSON.stringify(r));
+    } catch (e) {
+      check('тач: «?»/тема/пилюля в топбаре ≥44px', false, 'error: ' + String(e).slice(0, 140));
+    }
+  }
+
+  // --- 67. Карточка: edit/delete видны в покое (opacity .7, не только на ховере)
+  {
+    try {
+      await seed([{ id: 'k1', title: 'A', url: 'https://a.example.com/' }]); await load();
+      const op = await page.evaluate(() => getComputedStyle(document.querySelector('#personal-cards .card-del')).opacity);
+      check('карточка: edit/delete в покое читаемы (opacity 0.7)', op === '0.7', op);
+    } catch (e) {
+      check('карточка: edit/delete в покое читаемы (opacity 0.7)', false, 'error: ' + String(e).slice(0, 140));
     }
   }
 
